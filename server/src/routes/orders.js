@@ -4,6 +4,7 @@ const { parse, getRestaurant } = require('../util');
 const { requireRole } = require('../middleware/auth');
 const { HttpError } = require('../errors');
 const svc = require('../services/orders');
+const cardPayments = require('../services/cardPayments');
 
 const router = express.Router();
 
@@ -63,12 +64,20 @@ router.get('/orders/:id', requireRole('customer', 'kitchen', 'rider', 'admin'), 
 router.post('/orders/:id/pay', requireRole('customer'), async (req, res) => {
   const d = parse(paySchema, req.body, res);
   if (!d) return;
+  if (d.method === 'card') {
+    const { url } = await cardPayments.start(req.user, idOf(req)); // the customer pays on Stripe's page
+    return res.json({ redirectUrl: url });
+  }
   const key = d.idempotency_key || req.get('Idempotency-Key') || null;
   const { order, payment } = await svc.payOrder(req.user, idOf(req), { ...d, idempotency_key: key });
   if (payment.status === 'failed' || payment.status === 'timed_out') {
     return res.status(402).json({ error: payment.failure_reason || 'The payment was not completed.', order });
   }
   res.json({ order });
+});
+
+router.post('/orders/:id/card/confirm', requireRole('customer'), async (req, res) => {
+  res.json({ order: await cardPayments.confirm(req.user, idOf(req)) });
 });
 
 router.post('/orders/:id/cancel', requireRole('customer'), async (req, res) => {

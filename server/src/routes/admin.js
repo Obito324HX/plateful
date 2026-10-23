@@ -8,6 +8,8 @@ const { requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireRole('admin')); // every route below is admin-only
+router.use(require('./adminCatalog'));
+router.use(require('./adminReports'));
 
 const staffSchema = z.object({
   full_name: fullName, email, phone, password,

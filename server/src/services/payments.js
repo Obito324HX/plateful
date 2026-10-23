@@ -31,7 +31,8 @@ async function charge({ method, msisdn }) {
   return { status: 'paid', providerRef };
 }
 
-async function refund({ amount }) {
+async function refund({ method, paymentRef, amount }) {
+  if (method === 'card') return require('./stripe').refund({ paymentIntent: paymentRef, amount }); // a real refund through Stripe
   return { status: 'refunded', refundRef: newRef('RF'), amount };
 }
 

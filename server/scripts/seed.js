@@ -72,6 +72,10 @@ async function main() {
     console.log('The database already has a restaurant. Seed skipped.');
     return;
   }
+  if (process.env.NODE_ENV === 'production' && !process.env.SEED_PASSWORD) {
+    console.error('Set SEED_PASSWORD before the first start in production: it becomes the password of the demo accounts.');
+    process.exit(1);
+  }
   const hash = await bcrypt.hash(PASSWORD, 12);
 
   await tx(async (c) => {

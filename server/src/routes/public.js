@@ -19,6 +19,7 @@ router.get('/restaurant', async (req, res) => {
       openingTime: String(r.opening_time).slice(0, 5), closingTime: String(r.closing_time).slice(0, 5),
       minDeliveryOrder: r.min_delivery_order, slotMinutes: r.slot_minutes,
       isOpen: isOpenNow(r.opening_time, r.closing_time),
+      cardEnabled: require('../services/stripe').enabled(),
     },
     refundRules: rules.rows.map((x) => ({ stage: x.stage, label: x.label, refundPercent: x.refund_percent })),
   });

@@ -217,6 +217,7 @@ test('payment: wrong network, failures, timeouts and retries', async () => {
 
   assert.equal((await payMtn(c, o.id, '0971234567')).status, 400);          // Airtel number on MTN
   assert.equal((await payMtn(c, o.id, '12345')).status, 400);                // not a number
+  delete process.env.STRIPE_SECRET_KEY; // this test is about the case where card payments are not set up
   assert.equal((await c.post(`/api/orders/${o.id}/pay`).send({ method: 'card' })).status, 501);
 
   const broke = await payMtn(c, o.id, '0961230000', { idempotency_key: 'key-insufficient' });

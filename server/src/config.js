@@ -14,6 +14,8 @@ const cfg = {
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET,
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  // Card payments (Stripe test mode). Leave the key empty to keep card payments switched off.
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
 };
 
 if (!cfg.databaseUrl) throw new Error('DATABASE_URL is not set. Check your .env file.');

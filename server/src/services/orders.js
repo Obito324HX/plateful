@@ -110,7 +110,7 @@ async function kitchenList(view) {
   const today = lusakaToday();
   const where = view === 'scheduled'
     ? "o.status IN ('placed','accepted') AND o.scheduled_for IS NOT NULL AND (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date > $1::date"
-    : "o.status IN ('placed','accepted','preparing','ready') AND (o.scheduled_for IS NULL OR (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date <= $1::date)";
+    : "((o.status IN ('placed','accepted','preparing','ready') AND (o.scheduled_for IS NULL OR (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date <= $1::date)) OR (o.status = 'out_for_delivery' AND z.delivery_type = 'courier'))";
   const { rows } = await query(`${ORDER_SELECT} WHERE ${where} ORDER BY COALESCE(o.scheduled_for, o.placed_at), o.id`, [today]);
   return hydrate(rows, true);
 }
@@ -313,7 +313,7 @@ async function applyRefund(c, o, stage, userId, reason) {
   const refundC = refundCents(totalC, percent);
   const heldC = totalC - refundC;
   if (refundC > 0) {
-    const rf = await payments.refund({ method: pay.method, providerRef: pay.provider_ref, amount: fromCents(refundC) });
+    const rf = await payments.refund({ method: pay.method, providerRef: pay.provider_ref, paymentRef: pay.provider_payment_ref, amount: fromCents(refundC) });
     if (rf.status !== 'refunded') throw new HttpError(502, 'The refund could not be processed, so nothing was cancelled. Please try again.', 'refund_failed');
   }
   await c.query(
@@ -420,6 +420,6 @@ async function expireStalePayments() {
 }
 
 module.exports = {
-  TRANSITIONS, createOrder, payOrder, getOrder, listMine, kitchenList, riderList,
+  TRANSITIONS, markPlaced, createOrder, payOrder, getOrder, listMine, kitchenList, riderList,
   cancelByCustomer, rejectByRestaurant, advanceStatus, expireStalePayments,
 };

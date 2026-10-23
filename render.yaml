@@ -1,0 +1,29 @@
+# Render blueprint: describes the Plateful web service so Render can create it from the repository.
+# One service runs both the API and the website (the server also serves the client/ folder).
+services:
+  - type: web
+    name: plateful
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    # Creates the tables, adds the demo data the first time only, then starts the server.
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SEED_PASSWORD
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

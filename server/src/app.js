@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const helmet = require('helmet');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -10,14 +11,27 @@ const authRoutes = require('./routes/auth');
 const publicRoutes = require('./routes/public');
 const adminRoutes = require('./routes/admin');
 const orderRoutes = require('./routes/orders');
+const webhookRoutes = require('./routes/webhooks');
+const suggestionRoutes = require('./routes/suggestions');
 
 function createApp() {
   const app = express();
   if (cfg.isProd) app.set('trust proxy', 1); // behind Render's proxy: real client IPs and HTTPS
   app.disable('x-powered-by');
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        'img-src': ["'self'", 'data:', 'https:'],
+      },
+    },
+  }));
   app.use(cors({ origin: cfg.corsOrigin.split(',').map((s) => s.trim()), credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({
+    limit: '100kb',
+    // Stripe's signature is checked against the exact bytes it sent, so keep them for the webhook route.
+    verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/webhooks/')) req.rawBody = buf; },
+  }));
   app.use(cookieParser());
   app.use(loadUser);
 
@@ -32,8 +46,11 @@ function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api', webhookRoutes);
   app.use('/api', orderRoutes);
   app.use('/api', publicRoutes);
+  app.use('/api', suggestionRoutes);
+  app.use(express.static(path.join(__dirname, '..', '..', 'client')));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
   // Last line of defence: never leak internal details to the client.
