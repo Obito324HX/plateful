@@ -5,6 +5,7 @@ const { toCents, fromCents, refundCents } = require('./money');
 const stock = require('./stock');
 const payments = require('./payments');
 const { checkSlot, hhmm } = require('./schedule');
+const { computeEstimate } = require('./eta');
 const { lusakaParts, lusakaToday, isOpenNow, toMinutes } = require('../time');
 
 const METHOD_NAME = { mtn: 'MTN Mobile Money', airtel: 'Airtel Money', zamtel: 'Zamtel Kwacha' };
@@ -241,8 +242,21 @@ async function estimateReadyAt(c, o) {
     "SELECT count(*)::int AS n FROM orders WHERE status IN ('placed','accepted','preparing') AND scheduled_for IS NULL AND id <> $1",
     [o.id]
   );
-  // Preparation time of the slowest item, plus 3 minutes for each order already in the kitchen (max 45).
-  const minutes = prep.rows[0].prep + Math.min(ahead.rows[0].n * 3, 45);
+  // How fast has the kitchen really been? Average minutes from "placed" to "ready" over the last 14 days.
+  const seen = await c.query(
+    `SELECT avg(extract(epoch FROM (r.created_at - p.created_at)) / 60) AS avg_min, count(*)::int AS n
+       FROM order_status_history p
+       JOIN order_status_history r ON r.order_id = p.order_id AND r.status = 'ready'
+       JOIN orders x ON x.id = p.order_id
+      WHERE p.status = 'placed' AND x.scheduled_for IS NULL
+        AND r.created_at > p.created_at AND r.created_at > now() - interval '14 days'`
+  );
+  const { minutes } = computeEstimate({
+    itemPrep: prep.rows[0].prep,
+    ahead: ahead.rows[0].n,
+    observedAvg: seen.rows[0].avg_min == null ? null : Number(seen.rows[0].avg_min),
+    samples: seen.rows[0].n,
+  });
   return new Date(Date.now() + minutes * 60000);
 }
 
