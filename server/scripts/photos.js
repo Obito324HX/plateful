@@ -6,12 +6,12 @@ const U = (id) => `https://images.unsplash.com/${id}?w=800&q=70&auto=format&fit=
 const PHOTOS = {
   'Nshima with Beef Stew': U('photo-1608500218861-01091cdc501e'),
   'Nshima with Village Chicken': U('photo-1603496987351-f84a3ba5ec85'),
-  'Nshima with Kapenta': U('photo-1578428153977-6b309954a1e2'),
+  'Nshima with Kapenta': U('photo-1510130387422-82bed34b37e9'),
   'Beef Stew with Rice': U('photo-1708782344490-9026aaa5eec7'),
-  'Quarter Chicken and Chips': U('photo-1555939594-58d7cb561ad1'),
+  'Quarter Chicken and Chips': U('photo-1578874557108-9fc2cfb1121e'),
   'Half Chicken and Chips': U('photo-1712579733874-c3a79f0f9d12'),
-  'Beef Burger and Chips': U('photo-1568901346375-23c9450c58cd'),
-  'Chicken Burger and Chips': U('photo-1586190848861-99aa4a171e90'),
+  'Beef Burger and Chips': U('photo-1551782450-a2132b4ba21d'),
+  'Chicken Burger and Chips': U('photo-1716235598066-27877bd4215d'),
   'Margherita Pizza': U('photo-1513104890138-7c749659a591'),
   'Chicken and Mushroom Pizza': U('photo-1604382354936-07c5d9983bd3'),
   'Meat Feast Pizza': U('photo-1628840042765-356cda07504e'),
@@ -26,10 +26,18 @@ const PHOTOS = {
   'Chocolate Cake Slice': U('photo-1588195538326-c5b1e9f80a1b'),
 };
 
+// Earlier photos that were swapped out. Rows still holding one of these get the new photo.
+const REPLACED = {
+  'Nshima with Kapenta': U('photo-1578428153977-6b309954a1e2'),
+  'Quarter Chicken and Chips': U('photo-1555939594-58d7cb561ad1'),
+  'Beef Burger and Chips': U('photo-1568901346375-23c9450c58cd'),
+  'Chicken Burger and Chips': U('photo-1586190848861-99aa4a171e90'),
+};
+
 async function applyPhotos(run) {
   let n = 0;
   for (const [name, url] of Object.entries(PHOTOS)) {
-    const r = await run('UPDATE menu_items SET image_url = $1 WHERE name = $2 AND (image_url IS NULL OR image_url = \'\')', [url, name]);
+    const r = await run('UPDATE menu_items SET image_url = $1 WHERE name = $2 AND (image_url IS NULL OR image_url = \'\' OR image_url = $3)', [url, name, REPLACED[name] || null]);
     n += r.rowCount;
   }
   return n;

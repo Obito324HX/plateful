@@ -24,13 +24,16 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; overflow-x: clip; overscroll-behavior-y: none; }
 body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
   font: 400 16px/1.5 var(--font-body);
   min-height: 100vh;
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.1; margin: 0; letter-spacing: 0; text-transform: none; }
@@ -47,7 +50,7 @@ img { max-width: 100%; }
 .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
 
 /* ---------- top bar ---------- */
-.top { position: sticky; top: 0; z-index: 30; background: var(--surface); }
+.top { position: sticky; top: 0; z-index: 30; background: var(--surface); transform: translateZ(0); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 58px; }
 .logo {
   font-family: var(--font-display); font-weight: 800; font-size: 30px; letter-spacing: 0; text-transform: uppercase;
@@ -81,7 +84,7 @@ img { max-width: 100%; }
 .when-row select { flex: 1; min-width: 150px; background-color: var(--fill); }
 
 .chips { position: sticky; top: 58px; z-index: 20; background: var(--paper); margin-top: 12px; }
-.chips .wrap { display: flex; gap: 8px; overflow-x: auto; padding-top: 10px; padding-bottom: 10px; scrollbar-width: none; }
+.chips .wrap { overscroll-behavior-x: contain; display: flex; gap: 8px; overflow-x: auto; padding-top: 10px; padding-bottom: 10px; scrollbar-width: none; }
 .chips .wrap::-webkit-scrollbar { display: none; }
 .chip {
   flex: none; border: 0; background: var(--surface); border-radius: 999px; box-shadow: var(--shadow);
@@ -312,7 +315,7 @@ footer.foot a { color: var(--muted); }
 /* ---------- suggestions ---------- */
 .picks { padding-top: 18px; }
 .picks h2 { font-size: 26px; font-weight: 800; text-transform: uppercase; }
-.pick-row { display: flex; gap: 12px; overflow-x: auto; padding: 12px 16px 8px; margin: 0 -16px; scrollbar-width: none; scroll-snap-type: x proximity; }
+.pick-row { touch-action: pan-x pan-y; overscroll-behavior-x: contain; display: flex; gap: 12px; overflow-x: auto; padding: 12px 16px 8px; margin: 0 -16px; scrollbar-width: none; scroll-snap-type: x proximity; }
 .pick-row::-webkit-scrollbar { display: none; }
 .pick { flex: none; width: 132px; cursor: pointer; scroll-snap-align: start; }
 .pick .tile { width: 132px; height: 100px; border-radius: var(--radius-sm); }
