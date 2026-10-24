@@ -1,13 +1,13 @@
 // Gives each demo menu item a real food photo (from Unsplash) when it has none yet.
-// Safe to run any time: it never replaces a picture someone has already set.
+// Safe to run any time: it keeps any picture an admin has set by hand.
 // Run it by hand with:  npm run photos
 const U = (id) => `https://images.unsplash.com/${id}?w=800&q=70&auto=format&fit=crop`;
 
 const PHOTOS = {
   'Nshima with Beef Stew': U('photo-1608500218861-01091cdc501e'),
   'Nshima with Village Chicken': U('photo-1603496987351-f84a3ba5ec85'),
-  'Nshima with Kapenta': U('photo-1510130387422-82bed34b37e9'),
-  'Beef Stew with Rice': U('photo-1708782344490-9026aaa5eec7'),
+  'Nshima with Kapenta': '/img/nshima-kapenta.jpg',
+  'Beef Stew with Rice': '/img/beef-stew-rice.jpg',
   'Quarter Chicken and Chips': U('photo-1578874557108-9fc2cfb1121e'),
   'Half Chicken and Chips': U('photo-1712579733874-c3a79f0f9d12'),
   'Beef Burger and Chips': U('photo-1551782450-a2132b4ba21d'),
@@ -37,7 +37,11 @@ const REPLACED = {
 async function applyPhotos(run) {
   let n = 0;
   for (const [name, url] of Object.entries(PHOTOS)) {
-    const r = await run('UPDATE menu_items SET image_url = $1 WHERE name = $2 AND (image_url IS NULL OR image_url = \'\' OR image_url = $3)', [url, name, REPLACED[name] || null]);
+    const own = url.startsWith('/img/'); // a photo that ships with the site replaces an older Unsplash link
+    const r = await run(
+      "UPDATE menu_items SET image_url = $1 WHERE name = $2 AND (image_url IS NULL OR image_url = '' OR image_url = $3 OR (image_url LIKE 'https://images.unsplash.com/%' AND $4::boolean))",
+      [url, name, REPLACED[name] || null, own]
+    );
     n += r.rowCount;
   }
   return n;
