@@ -197,7 +197,7 @@ async function menuPage() {
     <div class="wrap">
       ${picksBlock(picks)}
       ${cats || '<div class="empty"><h2>No menu yet</h2><p>Please check back soon.</p></div>'}
-      <footer class="foot">${esc(r.name)} · <a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'Lusaka')}</a> · <a href="tel:${esc(r.phone || '')}">${esc(r.phone || '')}</a></footer>
+      <footer class="foot">${esc(r.name)} · <a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'Lusaka')}</a> · <a href="tel:${esc(r.phone || '')}">${esc(r.phone || '')}</a><br><button type="button" id="install-btn" class="maplink" data-action="install" ${typeof installEvent !== 'undefined' && installEvent ? '' : 'hidden'}>Install the app</button></footer>
     </div>`;
   renderCartBar();
 }
@@ -896,3 +896,28 @@ document.addEventListener('change', (e) => {
   }
   await route();
 })();
+
+// ---------------------------------------------------------------- installable app (PWA)
+let installEvent = null;
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* the site works without it */ }); });
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  const b = document.querySelector('#install-btn');
+  if (b) b.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  const b = document.querySelector('#install-btn');
+  if (b) b.hidden = true;
+});
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-action=install]') || !installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice.catch(() => null);
+  installEvent = null;
+  const b = document.querySelector('#install-btn');
+  if (b) b.hidden = true;
+});
