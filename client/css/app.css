@@ -321,3 +321,27 @@ footer.foot a { color: var(--muted); }
 .pick .tile { width: 132px; height: 100px; border-radius: var(--radius-sm); }
 .pick .pn { font-weight: 600; font-size: 14px; line-height: 1.25; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pick .pp { color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+
+/* ---------- calendar and time pickers ---------- */
+.picker {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 1.5px solid transparent;
+  background: var(--fill); border-radius: var(--radius-sm); padding: 13px 14px; font-weight: 600; text-align: left;
+}
+.picker svg { flex: none; color: var(--chilli); }
+.when-row .picker { flex: 1; min-width: 190px; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
+.cal-nav strong { font-family: var(--font-display); font-size: 24px; text-transform: uppercase; }
+.cal-nav .x:disabled { opacity: .35; cursor: not-allowed; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal b { font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 0; }
+.day { height: 44px; border: 0; border-radius: 50%; background: transparent; font-weight: 600; font-size: 15px; }
+.day:hover:not(:disabled) { background: var(--fill); }
+.day:disabled { color: #c4c4c4; cursor: not-allowed; }
+.day.today { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.day.sel, .day.sel:hover { background: var(--chilli); color: #fff; box-shadow: none; }
+.tgroup { font-size: 20px; text-transform: uppercase; margin: 14px 0 8px; }
+.times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tm { border: 0; background: var(--fill); border-radius: 12px; padding: 11px 0; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tm:hover { background: var(--line); }
+.tm.sel, .tm.sel:hover { background: var(--chilli); color: #fff; }
+.tm.wide { width: 100%; margin-bottom: 4px; padding: 14px 0; }

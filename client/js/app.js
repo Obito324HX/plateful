@@ -185,7 +185,7 @@ async function menuPage() {
         <p class="sub">${esc(r.tagline || 'Fresh food, cooked when you order.')}</p>
         <div class="when-row">
           <label for="date">Ordering for</label>
-          <select id="date" data-change="date">${choices.map((c) => `<option value="${c.date}" ${c.date === S.date ? 'selected' : ''}>${c.label}</option>`).join('')}</select>
+          <button type="button" id="date" class="picker" data-action="pick-date" aria-haspopup="dialog"><span>${esc(dateLabel(S.date, choices))}</span>${ICON_CAL}</button>
         </div>
         ${note}
       </div>
@@ -270,6 +270,70 @@ function renderCartBar() {
     <span>${plural(cartCount(), 'item')} · <strong>${money(subtotal())}</strong></span><span class="go">View order</span></button></div>`;
 }
 
+// ---------------------------------------------------------------- calendar and time pickers
+const ICON_CAL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>';
+const ICON_CLOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function dateLabel(date, choices) {
+  const l = (choices.find((c) => c.date === date) || {}).label;
+  return l && l !== fmtDate(date) ? `${l} · ${fmtDate(date)}` : fmtDate(date);
+}
+
+function slotLabel(slot, date, isToday) {
+  if (slot === 'asap') return 'As soon as possible';
+  if (!slot) return 'Choose a time';
+  return `${isToday ? 'Today' : fmtDate(date)} at ${slot.slice(11, 16)}`;
+}
+
+function calendarHtml() {
+  const today = todayLusaka(), last = addDays(today, 7);
+  const { y, m } = S.cal;
+  const first = new Date(Date.UTC(y, m, 1));
+  const lead = (first.getUTCDay() + 6) % 7; // week starts on Monday
+  const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const cells = Array.from({ length: lead }, () => '<span></span>');
+  for (let d = 1; d <= days; d++) {
+    const iso = `${y}-${pad2(m + 1)}-${pad2(d)}`;
+    const ok = iso >= today && iso <= last;
+    cells.push(`<button type="button" class="day${iso === S.date ? ' sel' : ''}${iso === today ? ' today' : ''}" data-action="cal-day" data-date="${iso}" ${ok ? '' : 'disabled'} aria-label="${esc(fmtDate(iso))}" ${iso === S.date ? 'aria-pressed="true"' : ''}>${d}</button>`);
+  }
+  const prevOk = `${y}-${pad2(m + 1)}-01` > today;
+  const nextOk = new Date(Date.UTC(y, m + 1, 1)).toISOString().slice(0, 10) <= last;
+  return `
+    <div class="sheet-head"><h2>Pick a day</h2><button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
+    <div class="cal-nav"><button type="button" class="x" data-action="cal-nav" data-d="-1" ${prevOk ? '' : 'disabled'} aria-label="Previous month">‹</button>
+      <strong>${MONTHS[m]} ${y}</strong>
+      <button type="button" class="x" data-action="cal-nav" data-d="1" ${nextOk ? '' : 'disabled'} aria-label="Next month">›</button></div>
+    <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<b>${d}</b>`).join('')}${cells.join('')}</div>
+    <p class="hint" style="margin-top:12px">You can order up to 7 days ahead.</p>`;
+}
+
+function openCalendar() {
+  const [y, m] = (S.date || todayLusaka()).split('-').map(Number);
+  S.cal = { y, m: m - 1 };
+  openSheet(calendarHtml());
+}
+
+function timesHtml() {
+  const r = S.restaurant, c = S.checkout, date = S.date || todayLusaka();
+  const isToday = date === todayLusaka();
+  const slots = slotOptions(date);
+  const groups = [['Morning', (h) => h < 12], ['Afternoon', (h) => h >= 12 && h < 17], ['Evening', (h) => h >= 17]];
+  const block = groups.map(([name, test]) => {
+    const list = slots.filter((x) => test(Number(x.label.slice(0, 2))));
+    return list.length ? `<h3 class="tgroup">${name}</h3><div class="times">${list.map((x) => `<button type="button" class="tm${c.slot === x.iso ? ' sel' : ''}" data-action="time-pick" data-iso="${x.iso}">${x.label}</button>`).join('')}</div>` : '';
+  }).join('');
+  const asap = isToday && r.isOpen ? `<button type="button" class="tm wide${c.slot === 'asap' ? ' sel' : ''}" data-action="time-pick" data-iso="asap">As soon as possible</button>` : '';
+  return `
+    <div class="sheet-head"><h2>Pick a time</h2><button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
+    <p class="hint" style="margin:4px 0 12px">${isToday ? 'Today' : esc(fmtDate(date))}</p>
+    ${asap}${block}`;
+}
+
+function openTimes() { openSheet(timesHtml()); }
+
 // ---------------------------------------------------------------- checkout
 function slotOptions(date) {
   const r = S.restaurant;
@@ -309,10 +373,7 @@ async function checkoutPage() {
     </div>`).join('');
 
   const when = slots.length || canAsap ? `
-    <select id="slot" data-change="slot" aria-label="When">
-      ${canAsap ? `<option value="asap" ${c.slot === 'asap' ? 'selected' : ''}>As soon as possible</option>` : ''}
-      ${slots.map((s) => `<option value="${s.iso}" ${c.slot === s.iso ? 'selected' : ''}>${isToday ? 'Today' : fmtDate(date)} at ${s.label}</option>`).join('')}
-    </select>` : `<p class="alert warn">No time slots are left for ${isToday ? 'today' : esc(fmtDate(date))}. <a href="#/" data-action="back-menu">Choose another day</a>.</p>`;
+    <button type="button" id="slot" class="picker" data-action="pick-time" aria-haspopup="dialog"><span id="slot-label">${esc(slotLabel(c.slot, date, isToday))}</span>${ICON_CLOCK}</button>` : `<p class="alert warn">No time slots are left for ${isToday ? 'today' : esc(fmtDate(date))}. <a href="#/" data-action="back-menu">Choose another day</a>.</p>`;
 
   app.innerHTML = `
     <div class="wrap page">
@@ -759,6 +820,27 @@ document.addEventListener('click', async (e) => {
       else S.cart.push({ key, itemId: it.id, name: it.name, price: it.price, qty: 1, optionIds: [], optionNames: [] });
       saveCart();
       return checkoutPage();
+    }
+    case 'pick-date': return openCalendar();
+    case 'cal-nav': {
+      let { y, m } = S.cal; m += Number(el.dataset.d);
+      if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+      S.cal = { y, m };
+      $('#overlay .sheet').innerHTML = calendarHtml();
+      return;
+    }
+    case 'cal-day': {
+      S.date = el.dataset.date; store.set('pf.date', S.date);
+      closeSheet();
+      return route();
+    }
+    case 'pick-time': return openTimes();
+    case 'time-pick': {
+      S.checkout.slot = el.dataset.iso; saveCheckout();
+      const date = S.date || todayLusaka();
+      closeSheet();
+      const lab = $('#slot-label'); if (lab) lab.textContent = slotLabel(S.checkout.slot, date, date === todayLusaka());
+      return;
     }
     case 'back-menu': return;
     case 'place-order': return placeOrder(el);
