@@ -349,3 +349,21 @@ footer.foot a { color: var(--muted); }
 /* ---------- map links ---------- */
 .maplink { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 999px; background: var(--fill); color: var(--ink); font-weight: 600; font-size: 13.5px; text-decoration: none; }
 .maplink:hover { background: var(--ink); color: #fff; }
+
+/* ---------- footer ---------- */
+footer.foot { margin-top: 40px; padding: 0 0 16px; border: 0; color: var(--muted); }
+.foot-card { background: var(--ink); color: #fff; border-radius: 26px; padding: 26px 22px 22px; }
+.foot-brand { font-family: var(--font-display); font-weight: 800; font-size: 34px; text-transform: uppercase; line-height: 1; color: #fff; }
+.foot-tag { margin-top: 6px; color: #b9b9b9; }
+.foot-rows { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 12px; }
+.foot-rows li { display: flex; align-items: center; gap: 12px; }
+.foot-rows svg { flex: none; color: var(--chilli); }
+footer.foot .foot-rows a, footer.foot .foot-rows span { color: #fff; text-decoration: none; font-weight: 500; }
+footer.foot .foot-rows a:hover { text-decoration: underline; }
+.foot-pay { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; padding-top: 20px; border-top: 1px solid #333; }
+.pm { font-size: 12.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; background: #2b2b2b; color: #e6e6e6; }
+.pm.mtn { background: #ffd23f; color: #1b1b1b; }
+.pm.airtel { background: #e11d1d; color: #fff; }
+.pm.zamtel { background: #1c9d52; color: #fff; }
+.foot-card .btn { margin-top: 20px; }
+.foot-legal { text-align: center; font-size: 13px; margin-top: 14px; color: var(--muted); }

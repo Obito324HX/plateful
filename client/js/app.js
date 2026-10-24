@@ -197,7 +197,22 @@ async function menuPage() {
     <div class="wrap">
       ${picksBlock(picks)}
       ${cats || '<div class="empty"><h2>No menu yet</h2><p>Please check back soon.</p></div>'}
-      <footer class="foot">${esc(r.name)} · <a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'Lusaka')}</a> · <a href="tel:${esc(r.phone || '')}">${esc(r.phone || '')}</a><br><button type="button" id="install-btn" class="maplink" data-action="install" ${typeof installEvent !== 'undefined' && installEvent ? '' : 'hidden'}>Install the app</button></footer>
+      <footer class="foot">
+        <div class="foot-card">
+          <div class="foot-brand">${esc(r.name)}</div>
+          <p class="foot-tag">${esc(r.tagline || 'Fresh food, cooked when you order.')}</p>
+          <ul class="foot-rows">
+            <li>${ICON_PIN}<a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'Lusaka, Zambia')}</a></li>
+            <li>${ICON_CLOCK}<span>Open daily, ${esc(r.openingTime)} to ${esc(r.closingTime)}</span></li>
+            ${r.phone ? `<li>${ICON_PHONE}<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></li>` : ''}
+          </ul>
+          <div class="foot-pay" aria-label="Ways to pay">
+            <span class="pm mtn">MTN MoMo</span><span class="pm airtel">Airtel Money</span><span class="pm zamtel">Zamtel Kwacha</span><span class="pm">Card</span><span class="pm">Cash on pickup</span>
+          </div>
+          <button type="button" id="install-btn" class="btn block" data-action="install" ${typeof installEvent !== 'undefined' && installEvent ? '' : 'hidden'}>Install the app</button>
+        </div>
+        <p class="foot-legal">Delivery across Lusaka · Pay securely online</p>
+      </footer>
     </div>`;
   renderCartBar();
 }
@@ -274,6 +289,8 @@ function renderCartBar() {
 // ---------------------------------------------------------------- calendar and time pickers
 const ICON_CAL = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const ICON_PIN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const ICON_PHONE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 function dateLabel(date, choices) {
