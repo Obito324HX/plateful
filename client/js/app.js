@@ -5,6 +5,7 @@ import {
 
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
+const mapUrl = (place) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(place) + ', Lusaka, Zambia');
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -196,7 +197,7 @@ async function menuPage() {
     <div class="wrap">
       ${picksBlock(picks)}
       ${cats || '<div class="empty"><h2>No menu yet</h2><p>Please check back soon.</p></div>'}
-      <footer class="foot">${esc(r.name)} · ${esc(r.address || 'Lusaka')} · <a href="tel:${esc(r.phone || '')}">${esc(r.phone || '')}</a></footer>
+      <footer class="foot">${esc(r.name)} · <a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'Lusaka')}</a> · <a href="tel:${esc(r.phone || '')}">${esc(r.phone || '')}</a></footer>
     </div>`;
   renderCartBar();
 }
@@ -401,7 +402,7 @@ async function checkoutPage() {
             <input id="addr" type="text" maxlength="300" autocomplete="street-address" placeholder="House number, street, area" value="${esc(c.address)}" data-input="address"></div>
           <div class="field"><label for="dn">Directions for the rider <span class="hint">(optional)</span></label>
             <input id="dn" type="text" maxlength="300" placeholder="Landmark, gate colour, who to ask for" value="${esc(c.notes)}" data-input="notes"></div>
-        ` : `<p class="hint" style="margin-top:10px">Collect from ${esc(r.address || 'the restaurant')}. You can pay with mobile money or cash when you collect.</p>`}
+        ` : `<p class="hint" style="margin-top:10px">Collect from <a href="${esc(mapUrl(r.address || r.name))}" target="_blank" rel="noopener">${esc(r.address || 'the restaurant')}</a>. You can pay with mobile money or cash when you collect.</p>`}
       </div>
 
       <div class="block-box">
@@ -662,7 +663,7 @@ async function drawOrder(id, first) {
           <div class="grand"><span>Total</span><span>${money(o.total)}</span></div>
         </div>
         ${o.payment ? `<p class="hint" style="margin-top:10px">Paid with ${esc(String(o.payment.method).toUpperCase())}${o.payment.reference ? ' · ref ' + esc(o.payment.reference) : ''}</p>` : ''}
-        ${o.deliveryAddress ? `<p class="hint" style="margin-top:6px">To: ${esc(o.deliveryAddress)}</p>` : ''}
+        ${o.deliveryAddress ? `<p class="hint" style="margin-top:6px">To: ${esc(o.deliveryAddress)} · <a href="${esc(mapUrl(o.deliveryAddress))}" target="_blank" rel="noopener">View on map</a></p>` : ''}
       </div>
       ${canCancel ? `<div class="block-box"><h2>Need to cancel?</h2>
         <p class="hint" style="margin-top:4px">${rule ? `If you cancel now you get <b>${rule.refundPercent}%</b> back.` : 'You have not paid yet, so nothing is charged.'}</p>

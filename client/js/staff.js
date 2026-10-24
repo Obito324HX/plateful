@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { esc, money, store, fmtDateTime } from './util.js';
 
+const mapUrl = (place) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(place) + ', Lusaka, Zambia');
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
 const SCREEN = document.body.dataset.screen; // 'kitchen' or 'rider'
@@ -115,7 +116,7 @@ function ticket(o) {
   const since = o.placedAt || o.createdAt;
   const late = !o.scheduledFor && ['placed', 'accepted'].includes(o.status) && minutesAgo(since) >= 10;
   const items = o.items.map((i) => `<li><span class="q">${i.quantity}×</span><span>${esc(i.name)}</span>${i.options && i.options.length ? `<span class="o">${esc(i.options.map((x) => x.name || x).join(', '))}</span>` : ''}</li>`).join('');
-  const dest = o.orderType === 'delivery' ? `<div class="t-who"><b>${esc(o.zone ? o.zone.name : '')}</b> · ${esc(o.deliveryAddress || '')}${o.deliveryNotes ? `<br>${esc(o.deliveryNotes)}` : ''}</div>` : '';
+  const dest = o.orderType === 'delivery' ? `<div class="t-who"><b>${esc(o.zone ? o.zone.name : '')}</b> · ${esc(o.deliveryAddress || '')}${o.deliveryNotes ? `<br>${esc(o.deliveryNotes)}` : ''}${o.deliveryAddress ? `<br><a class="maplink" href="${esc(mapUrl(o.deliveryAddress))}" target="_blank" rel="noopener">Open in Google Maps</a>` : ''}</div>` : '';
   const who = o.customer ? `<div class="t-who">${esc(o.customer.name)}${o.customer.phone ? ` · <a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a>` : ''}</div>` : '';
   return `<article class="ticket ${o.status === 'placed' ? 'new' : ''} ${o.fresh ? 'fresh' : ''}" data-id="${o.id}">
     <div class="t-head"><span class="t-no">${esc(o.orderNo)}</span><span class="t-age ${late ? 'late' : ''}" data-since="${esc(since)}" data-sched="${o.scheduledFor ? 1 : 0}">${o.scheduledFor ? '' : minutesAgo(since) + ' min ago'}</span></div>

@@ -345,3 +345,7 @@ footer.foot a { color: var(--muted); }
 .tm:hover { background: var(--line); }
 .tm.sel, .tm.sel:hover { background: var(--chilli); color: #fff; }
 .tm.wide { width: 100%; margin-bottom: 4px; padding: 14px 0; }
+
+/* ---------- map links ---------- */
+.maplink { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 999px; background: var(--fill); color: var(--ink); font-weight: 600; font-size: 13.5px; text-decoration: none; }
+.maplink:hover { background: var(--ink); color: #fff; }
