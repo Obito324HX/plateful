@@ -115,19 +115,11 @@ const needLogin = (then) => {
 };
 
 // ---------------------------------------------------------------- menu page
-// Placeholder pictures until the restaurant uploads photos: an emoji picked from the dish name.
-const EMOJI = [
-  [/chicken|wings|drumstick/i, '🍗'], [/beef|steak|goat|ribs|stew|nshima|sadza/i, '🍲'], [/fish|bream|kapenta|tilapia/i, '🐟'],
-  [/chips|fries/i, '🍟'], [/burger/i, '🍔'], [/pizza/i, '🍕'], [/rice|biryani|pilau/i, '🍚'], [/salad|veg|rape|bean/i, '🥗'],
-  [/egg|breakfast|omelette/i, '🍳'], [/cake|pie|dessert|ice|brownie|donut/i, '🍰'], [/juice|soda|water|coke|fanta|sprite/i, '🥤'],
-  [/beer|lager|mosi|chiller|wine/i, '🍺'], [/tea|coffee/i, '☕'], [/samosa|roll|wrap|sandwich/i, '🥪'],
-];
-function tileFor(item, idx) {
-  const n = (item.id * 7 + idx) % 6;
-  const hit = EMOJI.find(([re]) => re.test(item.name));
-  const e = hit ? hit[1] : '🍽️';
-  const img = item.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="" loading="lazy">` : '';
-  return `<div class="tile tone-${n}"><span aria-hidden="true">${e}</span>${img}</div>`;
+// Real food photos come from the menu item's picture link. A plain grey plate shows while it loads or if it cannot be reached.
+const PLATE = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="8"/></svg>';
+function tileFor(item) {
+  const img = item.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy" decoding="async">` : '';
+  return `<div class="tile">${PLATE}${img}</div>`;
 }
 
 function dayChoices() {
@@ -237,7 +229,8 @@ function openItem(id) {
     <label class="opt"><input type="checkbox" name="opt" value="${o.id}" data-extra="${o.extraPrice}">
       <span>${esc(o.name)}</span><span>${o.extraPrice ? '+' + money(o.extraPrice) : 'Free'}</span></label>`).join('');
   openSheet(`
-    <div class="sheet-head"><h2>${esc(it.name)}</h2><button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
+    <div class="bleed">${tileFor(it)}<button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2>${esc(it.name)}</h2><span class="price">${money(it.price)}</span></div>
     ${it.description ? `<p class="hint" style="margin-top:6px">${esc(it.description)}</p>` : ''}
     ${it.options.length ? `<div style="margin-top:14px"><div class="label" style="font-weight:700">Extras</div>${opts}</div>` : ''}
     <div style="display:flex;align-items:center;justify-content:space-between;margin-top:18px">

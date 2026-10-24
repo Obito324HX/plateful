@@ -3,6 +3,7 @@
 const bcrypt = require('bcryptjs');
 require('../src/config');
 const { pool, tx } = require('../src/db');
+const { PHOTOS } = require('./photos');
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Plateful#2026';
 
@@ -105,9 +106,9 @@ async function main() {
       let itemOrder = 0;
       for (const [name, desc, price, portions, prep, options] of items) {
         const it = await c.query(
-          `INSERT INTO menu_items (restaurant_id, category_id, name, description, price, daily_portions, prep_minutes, sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-          [rid, cat.rows[0].id, name, desc, price, portions, prep, itemOrder++]
+          `INSERT INTO menu_items (restaurant_id, category_id, name, description, price, daily_portions, prep_minutes, sort_order, image_url)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          [rid, cat.rows[0].id, name, desc, price, portions, prep, itemOrder++, PHOTOS[name] || null]
         );
         for (const [optName, extra] of options) {
           await c.query('INSERT INTO item_options (item_id, name, extra_price) VALUES ($1,$2,$3)', [it.rows[0].id, optName, extra]);

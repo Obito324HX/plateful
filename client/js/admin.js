@@ -128,8 +128,9 @@ async function menuTab(page) {
 function itemRow(i) {
   const stock = i.portionsLeft === null ? 'Stock not tracked'
     : `${i.portionsLeft} of ${i.portionsTotal} left${i.portionsLeft === 0 ? ' · <b class="stat-neg">sold out</b>' : i.portionsLeft <= i.lowStockThreshold ? ' · <b style="color:var(--amber)">low</b>' : ''}`;
+  const th = `<div class="tile th"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="8"/></svg>${i.imageUrl ? `<img src="${esc(i.imageUrl)}" alt="" loading="lazy">` : ''}</div>`;
   return `<div class="menu-item ${i.isAvailable ? '' : 'hidden-item'}">
-    <div><div class="nm">${esc(i.name)} · ${money(i.price)}</div><div class="sub">${stock}</div></div>
+    ${th}<div><div class="nm">${esc(i.name)} · ${money(i.price)}</div><div class="sub">${stock}</div></div>
     <div class="row-end"><label class="switch" title="Show on the menu"><input type="checkbox" data-change="avail" data-id="${i.id}" ${i.isAvailable ? 'checked' : ''} aria-label="Available: ${esc(i.name)}"><i></i></label>
       <button class="chip" type="button" data-action="item-edit" data-id="${i.id}">Edit</button></div></div>`;
 }
@@ -149,7 +150,7 @@ function itemSheet(item) {
       ${field('f-por', 'Portions per day', `<input id="f-por" name="daily_portions" type="number" min="0" max="1000" value="${it.dailyPortions ?? ''}" placeholder="Not tracked">`, 'Leave empty if you do not count this item.')}
       ${field('f-low', 'Warn when this few are left', `<input id="f-low" name="low_stock_threshold" type="number" min="0" max="100" value="${esc(it.lowStockThreshold)}">`)}
       <div class="field"><span class="label">On the menu</span><label class="switch" style="margin-top:6px"><input type="checkbox" name="is_available" ${it.isAvailable ? 'checked' : ''}><i></i></label></div>
-      <div class="full">${field('f-img', 'Picture link (optional)', `<input id="f-img" name="image_url" type="text" placeholder="https://…" value="${esc(it.imageUrl || '')}">`, 'Without a picture, the menu shows a coloured tile.')}</div>
+      <div class="full">${field('f-img', 'Picture link (optional)', `<input id="f-img" name="image_url" type="text" placeholder="https://…" value="${esc(it.imageUrl || '')}">`, 'Use a link to a photo. Without one, the menu shows a plain grey plate.')}</div>
     </div>
     ${!isNew && it.dailyPortions !== null ? `<div class="block-box" style="margin-top:6px"><h2>Portions for ${esc(fmtDate(A.date))}</h2>
       <p class="hint">Now ${it.portionsLeft} of ${it.portionsTotal}. Portions already sold stay sold.</p>

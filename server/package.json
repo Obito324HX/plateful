@@ -12,7 +12,8 @@
     "dev": "node --watch src/index.js",
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
-    "start:prod": "node scripts/migrate.js && node scripts/seed.js && node src/index.js"
+    "start:prod": "node scripts/migrate.js && node scripts/seed.js && node scripts/photos.js && node src/index.js",
+    "photos": "node scripts/photos.js"
   },
   "keywords": [],
   "author": "",
