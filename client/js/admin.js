@@ -16,13 +16,28 @@ function busy(btn, on) {
 }
 const num = (v) => (String(v).trim() === '' ? undefined : Number(v));
 
+let lastFocus = null;
 function openSheet(html, wide) {
+  lastFocus = document.activeElement;
   $('#overlay').innerHTML = `<div class="overlay" data-action="bg"><div class="sheet ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
   document.body.style.overflow = 'hidden';
   const f = $('#overlay').querySelector('input:not([type=checkbox]), textarea, select'); if (f) f.focus();
 }
-const closeSheet = () => { $('#overlay').innerHTML = ''; document.body.style.overflow = ''; };
+const closeSheet = () => { $('#overlay').innerHTML = ''; document.body.style.overflow = ''; if (lastFocus && lastFocus.focus) lastFocus.focus(); lastFocus = null; };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+// Keep Tab inside an open dialog so keyboard users cannot wander into the page behind it.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const sheet = document.querySelector('#overlay .sheet');
+  if (!sheet) return;
+  const items = [...sheet.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (!sheet.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 const head = (t) => `<div class="sheet-head"><h2>${t}</h2><button class="x" type="button" data-action="close" aria-label="Close">×</button></div>`;
 const field = (id, label, input, hint) => `<div class="field"><label for="${id}">${label}</label>${input}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
 

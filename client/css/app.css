@@ -1,7 +1,7 @@
 :root {
   --ink: #1b1b1b;
   --ink-2: #3a3a3a;
-  --muted: #7a7a7a;
+  --muted: #666666;
   --paper: #f4f4f4;
   --surface: #ffffff;
   --line: #ebebeb;
@@ -33,7 +33,6 @@ body {
   min-height: 100vh;
   overflow-x: clip;
   overscroll-behavior-y: none;
-  touch-action: pan-y;
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.1; margin: 0; letter-spacing: 0; text-transform: none; }
@@ -367,3 +366,19 @@ footer.foot .foot-rows a:hover { text-decoration: underline; }
 .pm.zamtel { background: #1c9d52; color: #fff; }
 .foot-card .btn { margin-top: 20px; }
 .foot-legal { text-align: center; font-size: 13px; margin-top: 14px; color: var(--muted); }
+
+/* ---------- review fixes ---------- */
+.add { width: 44px; height: 44px; font-size: 26px; }
+.item .meta { padding-right: 54px; min-height: 44px; }
+.stepper button { width: 42px; height: 42px; }
+.x { width: 40px; height: 40px; }
+.chip { padding: 10px 16px; }
+
+/* the menu uses the width of a big screen; other pages stay compact */
+body.is-menu .cartbar-inner { max-width: 1080px; }
+@media (min-width: 900px) {
+  body.is-menu .wrap { max-width: 1080px; }
+  body.is-menu .cat { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  body.is-menu .hero { padding-top: 36px; }
+  body.is-menu .when-row { max-width: 520px; }
+}

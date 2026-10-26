@@ -56,6 +56,19 @@ function closeSheet() {
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#overlay').innerHTML) closeSheet(); });
 
+// Keep Tab inside an open dialog so keyboard users cannot wander into the page behind it.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const sheet = document.querySelector('#overlay .sheet');
+  if (!sheet) return;
+  const items = [...sheet.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (!sheet.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
 // ---------------------------------------------------------------- data loading
 async function loadBasics() {
   const [r, z] = await Promise.all([api.get('/restaurant'), api.get('/zones')]);
@@ -91,6 +104,7 @@ async function route() {
   closeSheet();
   renderCartBar();
   const path = location.hash.replace(/^#/, '') || '/';
+  document.body.classList.toggle('is-menu', path === '/');
   for (const [re, fn] of routes) {
     const m = path.match(re);
     if (m) {
