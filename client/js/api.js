@@ -1,4 +1,4 @@
-// Talks to the Plateful API. Every call returns the JSON answer or throws an ApiError with a plain-English message.
+// Talks to the Nice Foods API. Every call returns the JSON answer or throws an ApiError with a plain-English message.
 export class ApiError extends Error {
   constructor(status, message, code, data) {
     super(message);

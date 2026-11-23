@@ -180,12 +180,12 @@ function draw() {
   if (SCREEN === 'rider') {
     const mine = by('out_for_delivery'), ready = by('ready');
     body = lane('On your bike', mine) + lane('Ready to collect', ready);
-    document.title = `(${ready.length}) Plateful Rider`;
+    document.title = `(${ready.length}) Nice Foods Rider`;
   } else if (S.view === 'scheduled') {
     body = S.orders.length ? lane('Booked for later days', S.orders) : '<div class="empty-lane" style="padding:50px 0">No orders booked for later days.</div>';
   } else {
     body = lane('New', by('placed')) + lane('Accepted', by('accepted')) + lane('Cooking', by('preparing')) + lane('Ready', by('ready')) + (by('out_for_delivery').length ? lane('Out with courier', by('out_for_delivery')) : '');
-    document.title = `(${by('placed').length}) Plateful Kitchen`;
+    document.title = `(${by('placed').length}) Nice Foods`;
   }
   const tabs = SCREEN === 'kitchen' ? `
     <div class="bar-tabs">

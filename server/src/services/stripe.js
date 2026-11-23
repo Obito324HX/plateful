@@ -1,5 +1,5 @@
 // Card payments through Stripe Checkout (Stripe's own hosted payment page), in TEST mode.
-// Plateful never sees or stores card numbers: the customer types them on Stripe's page.
+// Nice Foods never sees or stores card numbers: the customer types them on Stripe's page.
 // This file talks to Stripe's API directly, so no extra package is needed.
 const crypto = require('crypto');
 const { HttpError } = require('../errors');
@@ -62,7 +62,7 @@ async function createCheckoutSession({ orderId, orderNo, amount }) {
   const { currency, appUrl } = settings();
   const s = await call('POST', '/checkout/sessions', {
     mode: 'payment',
-    line_items: { 0: { quantity: 1, price_data: { currency, unit_amount: minor, product_data: { name: `Plateful order ${orderNo}` } } } },
+    line_items: { 0: { quantity: 1, price_data: { currency, unit_amount: minor, product_data: { name: `Nice Foods order ${orderNo}` } } } },
     client_reference_id: String(orderId),
     metadata: { order_id: String(orderId) },
     success_url: `${appUrl}/#/card-return/${orderId}`,
