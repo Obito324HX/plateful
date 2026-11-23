@@ -35,6 +35,10 @@ function createApp() {
   app.use(cookieParser());
   app.use(loadUser);
 
+  app.get('/api/ping', (req, res) => {
+    res.type('text').send('ok');
+  });
+
   app.get('/api/health', async (req, res) => {
     try {
       await query('SELECT 1');
