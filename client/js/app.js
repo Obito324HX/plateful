@@ -800,7 +800,7 @@ function openAccount() {
     <div class="sheet-head"><h2>${esc(S.user.fullName)}</h2><button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
     <p class="hint" style="margin-top:4px">${esc(S.user.email)}</p>
     <div style="display:grid;gap:10px;margin-top:18px">
-      ${staff ? `<a class="btn block" href="${staffHome(S.user.role)}">Open the ${esc(S.user.role)} screen</a>` : '<a class="btn block" href="#/orders" data-action="close-sheet">My orders</a>'}
+      ${staff ? `<a class="btn block" href="${staffHome(S.user.role)}">Open the ${esc(S.user.role)} screen</a>` : '<a class="btn block" href="#/orders" data-action="go-orders">My orders</a>'}
       <button class="btn ghost block" type="button" data-action="logout">Log out</button>
     </div>`);
 }
@@ -820,6 +820,7 @@ document.addEventListener('click', async (e) => {
   switch (a) {
     case 'account': return openAccount();
     case 'close-sheet': e.preventDefault(); return closeSheet();
+    case 'go-orders': e.preventDefault(); closeSheet(); location.hash = '#/orders'; return;
     case 'close-sheet-bg': if (e.target === el) closeSheet(); return;
     case 'reload': return route();
     case 'open-item': return openItem(Number(el.dataset.id));
