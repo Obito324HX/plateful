@@ -807,7 +807,8 @@ function openAccount() {
 
 async function logout() {
   try { await api.post('/auth/logout'); } catch (e) { /* ignore */ }
-  S.user = null; renderAccount(); closeSheet(); toast('Logged out');
+  S.user = null; S.cart = []; saveCart(); if (S.poll) { clearInterval(S.poll); S.poll = null; }
+  renderAccount(); closeSheet(); toast('Logged out');
   location.hash = '#/';
   route();
 }

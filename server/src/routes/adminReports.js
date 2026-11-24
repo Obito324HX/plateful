@@ -10,8 +10,49 @@ const router = express.Router();
 const SOLD = "o.status IN ('placed','accepted','preparing','ready','out_for_delivery','delivered','collected','failed_delivery')";
 const LOCAL = "o.placed_at AT TIME ZONE 'Africa/Lusaka'";
 
+// AUTO-ORDERS-TAB
+// Every order that has been paid, with its payment state, from the moment it is paid (before the kitchen accepts it)
+// until it is finished or refunded. Filter: all | waiting (paid, kitchen has not accepted yet) | refunds.
+router.get('/orders', async (req, res) => {
+  const filter = ['waiting', 'refunds'].includes(req.query.filter) ? req.query.filter : 'all';
+  const rid = (await getRestaurant()).id;
+  const where = filter === 'waiting'
+    ? "AND o.status = 'placed'"
+    : filter === 'refunds'
+      ? "AND (f.n > 0 OR (o.status = 'cancelled' AND p.status IN ('paid','partially_refunded','refunded')))"
+      : '';
+  const [list, waiting] = await Promise.all([
+    query(`SELECT o.id, o.order_no, o.status, o.order_type, o.total, o.created_at, o.placed_at, o.cancel_reason,
+                  u.full_name AS customer, p.method, p.status AS pay_status,
+                  COALESCE(f.refunded, 0) AS refunded, COALESCE(f.held, 0) AS held, f.n AS refund_n
+           FROM orders o
+           JOIN users u ON u.id = o.customer_id
+           LEFT JOIN LATERAL (SELECT x.method, x.status FROM payments x WHERE x.order_id = o.id
+                              ORDER BY (x.status IN ('paid','partially_refunded','refunded')) DESC, x.id DESC LIMIT 1) p ON TRUE
+           LEFT JOIN LATERAL (SELECT sum(r.refund_amount) AS refunded, sum(r.held_amount) AS held, count(*)::int AS n
+                              FROM refunds r WHERE r.order_id = o.id) f ON TRUE
+           WHERE o.restaurant_id = $1 AND o.status <> 'pending_payment' ${where}
+           ORDER BY COALESCE(o.placed_at, o.created_at) DESC LIMIT 100`, [rid]),
+    query("SELECT count(*)::int AS n FROM orders WHERE restaurant_id = $1 AND status = 'placed'", [rid]),
+  ]);
+  const orders = list.rows.map((r) => {
+    const paid = ['paid', 'partially_refunded', 'refunded'].includes(r.pay_status);
+    let paymentState = 'unpaid';
+    if (r.refund_n > 0) paymentState = 'refunded';
+    else if (r.status === 'cancelled') paymentState = paid ? 'refund_due' : 'unpaid';
+    else if (paid) paymentState = r.status === 'placed' ? 'waiting' : 'paid';
+    else if (r.method === 'cash') paymentState = 'cash';
+    return {
+      id: r.id, orderNo: r.order_no, status: r.status, orderType: r.order_type, total: Number(r.total),
+      placedAt: r.placed_at || r.created_at, cancelReason: r.cancel_reason, customer: r.customer,
+      method: r.method, paymentState, refunded: Number(r.refunded), held: Number(r.held),
+    };
+  });
+  res.json({ filter, waiting: waiting.rows[0].n, orders });
+});
+
 router.get('/dashboard', async (req, res) => {
-  const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+  const days = [1, 7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
   const today = lusakaToday();
   const from = addDays(today, -(days - 1));
   const r = await getRestaurant();

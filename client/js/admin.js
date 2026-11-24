@@ -4,7 +4,7 @@ import { esc, money, store, todayLusaka, addDays, fmtDate } from './util.js';
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
 const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname) || location.hash.includes('demo');
-const TABS = [['dashboard', 'Dashboard'], ['menu', 'Menu and stock'], ['zones', 'Delivery areas'], ['settings', 'Settings'], ['staff', 'Staff']];
+const TABS = [['dashboard', 'Dashboard'], ['orders', 'Orders'], ['menu', 'Menu and stock'], ['zones', 'Delivery areas'], ['settings', 'Settings'], ['staff', 'Staff']];
 const A = { user: null, tab: store.get('pf.adminTab', 'dashboard'), date: todayLusaka(), days: 7, menu: null, zones: null, settings: null, staff: null, dash: null };
 
 const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); };
@@ -72,6 +72,7 @@ async function show() {
   document.querySelectorAll('.admin-nav button').forEach((b) => (b.dataset.tab === A.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   try {
     if (A.tab === 'dashboard') await dashboard(page);
+    else if (A.tab === 'orders') await ordersTab(page);
     else if (A.tab === 'menu') await menuTab(page);
     else if (A.tab === 'zones') await zonesTab(page);
     else if (A.tab === 'settings') await settingsTab(page);
@@ -95,7 +96,7 @@ async function dashboard(page) {
   const every = d.days > 14 ? 5 : d.days > 7 ? 2 : 1;
   page.innerHTML = `
     <div class="pagehead"><h1>Dashboard</h1>
-      <div class="row-end"><label for="range" class="sr">Period</label><select id="range" class="small" data-change="range">${[7, 14, 30].map((n) => `<option value="${n}" ${n === d.days ? 'selected' : ''}>Last ${n} days</option>`).join('')}</select></div></div>
+      <div class="row-end"><label for="range" class="sr">Period</label><select id="range" class="small" data-change="range">${[1, 7, 14, 30].map((n) => `<option value="${n}" ${n === d.days ? 'selected' : ''}>${n === 1 ? 'Today' : 'Last ' + n + ' days'}</option>`).join('')}</select></div></div>
     <div class="tiles">
       <div class="tile-stat"><div class="k">Sales</div><div class="v">${money(s.revenue)}</div><div class="s">${s.deliveries} delivery · ${s.pickups} pickup</div></div>
       <div class="tile-stat"><div class="k">Orders</div><div class="v">${s.orders}</div><div class="s">${s.cancelled} cancelled</div></div>
@@ -124,6 +125,39 @@ function stockTable(rows) {
     ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${r.current}</td><td class="num">${r.sold4w}</td>
       <td class="num">${r.suggested === null ? '<span class="hint">not enough data</span>' : `<b>${r.suggested}</b>`}</td>
       <td class="num">${r.suggested === null ? '' : `<button class="chip" type="button" data-action="apply-tip" data-id="${r.id}" data-n="${r.suggested}">Use for tomorrow</button>`}</td></tr>`).join('')}</tbody></table>`;
+}
+
+// ---------------------------------------------------------------- orders and payments
+const PAY_NAME = { mtn: 'MTN MoMo', airtel: 'Airtel Money', zamtel: 'Zamtel Kwacha', card: 'Card', cash: 'Cash' };
+const ORDER_NAME = { placed: 'Waiting for the kitchen', accepted: 'Accepted', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', collected: 'Collected', cancelled: 'Cancelled', failed_delivery: 'Delivery failed' };
+const PAY_STYLE = { waiting: ['#fff3cd', '#7a5b00'], paid: ['#e3f6e8', '#14663a'], refunded: ['#e8eefc', '#274690'], refund_due: ['#fde4e1', '#9b1c10'], cash: ['#eeeeee', '#333333'], unpaid: ['#eeeeee', '#555555'] };
+const whenLusaka = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Africa/Lusaka', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+function payChip(o) {
+  const text = {
+    waiting: 'Paid · waiting for the kitchen',
+    paid: 'Paid',
+    refunded: 'Refunded ' + money(o.refunded) + (o.held ? ' · kept ' + money(o.held) : ''),
+    refund_due: 'Refund due',
+    cash: 'Cash on pickup',
+    unpaid: 'Not paid',
+  }[o.paymentState] || 'Not paid';
+  const [bg, fg] = PAY_STYLE[o.paymentState] || PAY_STYLE.unpaid;
+  return `<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:${bg};color:${fg}">${esc(text)}</span>`;
+}
+async function ordersTab(page) {
+  const f = A.ofilter || 'all';
+  const d = await api.get('/admin/orders?filter=' + encodeURIComponent(f));
+  const opt = (v, label) => `<option value="${v}" ${f === v ? 'selected' : ''}>${label}</option>`;
+  page.innerHTML = `
+    <div class="pagehead"><h1>Orders and payments</h1>
+      <div class="row-end"><label for="of" class="sr">Show</label><select id="of" class="small" data-change="ofilter">${opt('all', 'All paid orders')}${opt('waiting', 'Waiting for the kitchen (' + d.waiting + ')')}${opt('refunds', 'Cancelled and refunds')}</select></div></div>
+    <p class="hint">An order appears here as soon as it is paid, before the kitchen accepts it. If the kitchen rejects or cancels it, the refund shows next to it.</p>
+    ${d.waiting ? `<p class="note-line"><b>${d.waiting}</b> paid order${d.waiting === 1 ? ' is' : 's are'} waiting for the kitchen to accept.</p>` : ''}
+    <div class="block-box" style="overflow-x:auto">
+      ${d.orders.length ? `<table class="t"><thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th class="num">Total</th><th>Order status</th><th>Payment</th></tr></thead><tbody>
+        ${d.orders.map((o) => `<tr><td><b>${esc(o.orderNo)}</b><div class="hint">${esc(o.orderType)}</div></td><td>${esc(o.customer)}</td><td>${esc(whenLusaka(o.placedAt))}</td><td class="num">${money(o.total)}</td><td>${esc(ORDER_NAME[o.status] || o.status)}${o.status === 'cancelled' && o.cancelReason ? `<div class="hint">${esc(o.cancelReason)}</div>` : ''}</td><td>${payChip(o)}<div class="hint">${esc(PAY_NAME[o.method] || '')}</div></td></tr>`).join('')}
+      </tbody></table>` : '<p class="note-line">Nothing to show here yet.</p>'}
+    </div>`;
 }
 
 // ---------------------------------------------------------------- menu and stock
@@ -311,6 +345,7 @@ document.addEventListener('change', async (e) => {
   if (!k) return;
   try {
     if (k === 'range') { A.days = Number(e.target.value); return show(); }
+    if (k === 'ofilter') { A.ofilter = e.target.value; return show(); }
     if (k === 'sdate') { A.date = e.target.value; return show(); }
     if (k === 'avail') { await api.patch(`/admin/items/${e.target.dataset.id}`, { is_available: e.target.checked }); toast(e.target.checked ? 'Back on the menu' : 'Hidden from the menu'); return show(); }
     if (k === 'staff-active') { await api.patch(`/admin/staff/${e.target.dataset.id}/active`, { is_active: e.target.checked }); toast(e.target.checked ? 'Account turned on' : 'Account turned off'); return show(); }
