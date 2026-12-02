@@ -1,4 +1,4 @@
-# Nice Foods: Online Food Ordering System
+# E-Foods: Online Food Ordering System
 
 A web-based food ordering system for a restaurant in Lusaka. Customers browse the menu, order for delivery or
 pickup (now or for a later time), pay by mobile money, card or cash on pickup, and follow their order live.

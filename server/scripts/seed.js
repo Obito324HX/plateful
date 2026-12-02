@@ -82,7 +82,7 @@ async function main() {
   await tx(async (c) => {
     const r = await c.query(
       `INSERT INTO restaurants (name, tagline, phone, email, address)
-       VALUES ('Nice Foods', 'Fresh food, delivered to your door', '+260 97 000 0000', 'hello@plateful.test', 'Lusaka, Zambia')
+       VALUES ('E-Foods', 'Fresh food, delivered to your door', '+260 97 000 0000', 'hello@plateful.test', 'Lusaka, Zambia')
        RETURNING id`
     );
     const rid = r.rows[0].id;

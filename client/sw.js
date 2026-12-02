@@ -1,4 +1,4 @@
-// Nice Foods service worker. It lets the site be installed and shows a friendly page when there is no internet.
+// E-Foods service worker. It lets the site be installed and shows a friendly page when there is no internet.
 // It never touches /api/, so orders, logins and payments always go straight to the server.
 const CACHE = 'plateful-v1';
 const SHELL = ['/offline.html', '/icons/icon-192.png'];

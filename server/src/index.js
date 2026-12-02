@@ -5,7 +5,7 @@ const { expireStalePayments } = require('./services/orders');
 
 const app = createApp();
 const server = app.listen(cfg.port, () => {
-  console.log(`Nice Foods API listening on port ${cfg.port} (${cfg.env})`);
+  console.log(`E-Foods API listening on port ${cfg.port} (${cfg.env})`);
 });
 
 // Every minute: cancel orders whose payment time ran out and put their portions back.

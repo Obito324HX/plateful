@@ -1,4 +1,4 @@
-# Render blueprint: describes the Nice Foods web service so Render can create it from the repository.
+# Render blueprint: describes the E-Foods web service so Render can create it from the repository.
 # One service runs both the API and the website (the server also serves the client/ folder).
 services:
   - type: web

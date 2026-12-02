@@ -11,8 +11,8 @@ async function main() {
   if (!rest.rowCount) { console.log('setup-admin: no restaurant yet, nothing to do.'); return; }
   const rid = rest.rows[0].id;
 
-  if (rest.rows[0].name === 'Plateful Kitchen') {
-    const next = process.env.RESTAURANT_NAME || 'Nice Foods';
+  if (['Plateful Kitchen', 'Nice Foods'].includes(rest.rows[0].name)) {
+    const next = process.env.RESTAURANT_NAME || 'E-Foods';
     await pool.query('UPDATE restaurants SET name = $1 WHERE id = $2', [next, rid]);
     console.log('setup-admin: restaurant renamed to ' + next);
   }

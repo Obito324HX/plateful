@@ -1,6 +1,6 @@
 {
-  "name": "Nice Foods",
-  "short_name": "Nice Foods",
+  "name": "E-Foods",
+  "short_name": "E-Foods",
   "description": "Order food online for delivery or pickup in Lusaka.",
   "start_url": "/",
   "scope": "/",
