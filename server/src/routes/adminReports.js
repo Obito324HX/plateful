@@ -7,22 +7,25 @@ const { lusakaToday, addDays } = require('../time');
 const router = express.Router();
 
 // Orders that count as sales: paid and not cancelled.
-const SOLD = "o.status IN ('placed','accepted','preparing','ready','out_for_delivery','delivered','collected','failed_delivery')";
+const SOLD = "o.status IN ('placed','accepted','preparing','ready','out_for_delivery','awaiting_confirmation','delivered','collected','failed_delivery','disputed')";
 const LOCAL = "o.placed_at AT TIME ZONE 'Africa/Lusaka'";
 
 // AUTO-ORDERS-TAB
 // Every order that has been paid, with its payment state, from the moment it is paid (before the kitchen accepts it)
 // until it is finished or refunded. Filter: all | waiting (paid, kitchen has not accepted yet) | refunds.
 router.get('/orders', async (req, res) => {
-  const filter = ['waiting', 'refunds'].includes(req.query.filter) ? req.query.filter : 'all';
+  const filter = ['waiting', 'refunds', 'attention'].includes(req.query.filter) ? req.query.filter : 'all';
   const rid = (await getRestaurant()).id;
+  await require('../services/orders').autoConfirmDeliveries();
   const where = filter === 'waiting'
     ? "AND o.status = 'placed'"
+    : filter === 'attention'
+      ? "AND o.status IN ('disputed','awaiting_confirmation')"
     : filter === 'refunds'
       ? "AND (f.n > 0 OR (o.status = 'cancelled' AND p.status IN ('paid','partially_refunded','refunded')))"
       : '';
-  const [list, waiting] = await Promise.all([
-    query(`SELECT o.id, o.order_no, o.status, o.order_type, o.total, o.created_at, o.placed_at, o.cancel_reason,
+  const [list, waiting, attention] = await Promise.all([
+    query(`SELECT o.id, o.order_no, o.status, o.order_type, o.total, o.created_at, o.placed_at, o.cancel_reason, o.delivered_claimed_at, o.delivery_confirmed_by, o.dispute_reason,
                   u.full_name AS customer, p.method, p.status AS pay_status,
                   COALESCE(f.refunded, 0) AS refunded, COALESCE(f.held, 0) AS held, f.n AS refund_n
            FROM orders o
@@ -34,6 +37,7 @@ router.get('/orders', async (req, res) => {
            WHERE o.restaurant_id = $1 AND o.status <> 'pending_payment' ${where}
            ORDER BY COALESCE(o.placed_at, o.created_at) DESC LIMIT 100`, [rid]),
     query("SELECT count(*)::int AS n FROM orders WHERE restaurant_id = $1 AND status = 'placed'", [rid]),
+    query("SELECT count(*)::int AS n FROM orders WHERE restaurant_id = $1 AND status IN ('disputed','awaiting_confirmation')", [rid]),
   ]);
   const orders = list.rows.map((r) => {
     const paid = ['paid', 'partially_refunded', 'refunded'].includes(r.pay_status);
@@ -46,9 +50,10 @@ router.get('/orders', async (req, res) => {
       id: r.id, orderNo: r.order_no, status: r.status, orderType: r.order_type, total: Number(r.total),
       placedAt: r.placed_at || r.created_at, cancelReason: r.cancel_reason, customer: r.customer,
       method: r.method, paymentState, refunded: Number(r.refunded), held: Number(r.held),
+      deliveredClaimedAt: r.delivered_claimed_at, deliveryConfirmedBy: r.delivery_confirmed_by, disputeReason: r.dispute_reason,
     };
   });
-  res.json({ filter, waiting: waiting.rows[0].n, orders });
+  res.json({ filter, waiting: waiting.rows[0].n, attention: attention.rows[0].n, orders });
 });
 
 router.get('/dashboard', async (req, res) => {

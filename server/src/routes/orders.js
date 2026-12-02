@@ -99,6 +99,32 @@ router.post('/orders/:id/reject', requireRole('kitchen', 'admin'), async (req, r
   res.json({ order: await svc.rejectByRestaurant(req.user, idOf(req), d.reason) });
 });
 
+const problemSchema = z.object({
+  problem: z.enum(['not_received', 'wrong_order'], { message: 'Choose what went wrong' }),
+  note: text(180).optional(),
+});
+const resolveSchema = z.object({
+  action: z.enum(['mark_delivered', 'refund'], { message: 'Choose mark_delivered or refund' }),
+  note: text(200).optional(),
+});
+
+// ----- the customer confirms a delivery, or reports a problem; the admin settles problems -----
+router.post('/orders/:id/confirm-delivery', requireRole('customer'), async (req, res) => {
+  res.json({ order: await svc.confirmDelivery(req.user, idOf(req)) });
+});
+
+router.post('/orders/:id/report-problem', requireRole('customer'), async (req, res) => {
+  const d = parse(problemSchema, req.body, res);
+  if (!d) return;
+  res.json({ order: await svc.reportDeliveryProblem(req.user, idOf(req), d.problem, d.note) });
+});
+
+router.post('/orders/:id/resolve', requireRole('admin'), async (req, res) => {
+  const d = parse(resolveSchema, req.body, res);
+  if (!d) return;
+  res.json({ order: await svc.resolveDelivery(req.user, idOf(req), d.action, d.note) });
+});
+
 router.get('/kitchen/orders', requireRole('kitchen', 'admin'), async (req, res) => {
   const view = req.query.view === 'scheduled' ? 'scheduled' : 'active';
   res.json({ view, orders: await svc.kitchenList(view) });

@@ -8,7 +8,7 @@ const { query } = require('../db');
 const { getRestaurant } = require('../util');
 
 const router = express.Router();
-const SOLD = "o.status IN ('placed','accepted','preparing','ready','out_for_delivery','delivered','collected')";
+const SOLD = "o.status IN ('placed','accepted','preparing','ready','out_for_delivery','awaiting_confirmation','delivered','collected')";
 
 router.get('/suggestions', async (req, res) => {
   const r = await getRestaurant();

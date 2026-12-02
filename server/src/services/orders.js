@@ -9,6 +9,8 @@ const { computeEstimate } = require('./eta');
 const { lusakaParts, lusakaToday, isOpenNow, toMinutes } = require('../time');
 
 const METHOD_NAME = { mtn: 'MTN Mobile Money', airtel: 'Airtel Money', zamtel: 'Zamtel Kwacha' };
+// How long a customer has to answer "did you get your order?" before it is confirmed automatically.
+const CONFIRM_MINUTES = Number(process.env.DELIVERY_CONFIRM_MINUTES) || 10;
 
 // Which role may move an order from one status to the next.
 const TRANSITIONS = {
@@ -78,6 +80,10 @@ async function hydrate(rows, forStaff) {
       placedAt: o.placed_at,
       createdAt: o.created_at,
       cancelReason: o.cancel_reason,
+      deliveredClaimedAt: o.delivered_claimed_at,
+      deliveryConfirmedBy: o.delivery_confirmed_by,
+      disputeReason: o.dispute_reason,
+      autoConfirmAt: o.status === 'awaiting_confirmation' && o.delivered_claimed_at ? new Date(o.delivered_claimed_at.getTime() + CONFIRM_MINUTES * 60000) : null,
       paymentDeadline: o.status === 'pending_payment'
         ? new Date(o.created_at.getTime() + cfg.paymentWindowMinutes * 60000) : null,
       items: (itemsBy[o.id] || []).map((i) => ({
@@ -94,6 +100,7 @@ async function hydrate(rows, forStaff) {
 }
 
 async function getOrder(user, id) {
+  await autoConfirmDeliveries();
   const forStaff = user.role !== 'customer';
   const sql = `${ORDER_SELECT} WHERE o.id = $1` + (forStaff ? '' : ' AND o.customer_id = $2');
   const { rows } = await query(sql, forStaff ? [id] : [id, user.id]);
@@ -102,26 +109,29 @@ async function getOrder(user, id) {
 }
 
 async function listMine(user) {
+  await autoConfirmDeliveries();
   const { rows } = await query(`${ORDER_SELECT} WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT 50`, [user.id]);
   return hydrate(rows, false);
 }
 
 // Kitchen screen. "active" = what to cook today. "scheduled" = paid orders for a later day.
 async function kitchenList(view) {
+  await autoConfirmDeliveries();
   const today = lusakaToday();
   const where = view === 'scheduled'
     ? "o.status IN ('placed','accepted') AND o.scheduled_for IS NOT NULL AND (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date > $1::date"
-    : "((o.status IN ('placed','accepted','preparing','ready') AND (o.scheduled_for IS NULL OR (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date <= $1::date)) OR (o.status = 'out_for_delivery' AND z.delivery_type = 'courier'))";
+    : "((o.status IN ('placed','accepted','preparing','ready') AND (o.scheduled_for IS NULL OR (o.scheduled_for AT TIME ZONE 'Africa/Lusaka')::date <= $1::date)) OR (o.status IN ('out_for_delivery','awaiting_confirmation') AND z.delivery_type = 'courier'))";
   const { rows } = await query(`${ORDER_SELECT} WHERE ${where} ORDER BY COALESCE(o.scheduled_for, o.placed_at), o.id`, [today]);
   return hydrate(rows, true);
 }
 
 // Rider screen: delivery orders ready to collect, plus this rider's deliveries in progress.
 async function riderList(user) {
+  await autoConfirmDeliveries();
   const { rows } = await query(
     `${ORDER_SELECT}
      WHERE o.order_type = 'delivery' AND z.delivery_type = 'own_rider'
-       AND ((o.status = 'ready' AND o.rider_id IS NULL) OR (o.status = 'out_for_delivery' AND o.rider_id = $1))
+       AND ((o.status = 'ready' AND o.rider_id IS NULL) OR (o.status IN ('out_for_delivery','awaiting_confirmation') AND o.rider_id = $1))
      ORDER BY o.placed_at, o.id`,
     [user.id]
   );
@@ -314,9 +324,9 @@ async function payOrder(user, orderId, d) {
 
 // ---------- cancelling and refunds ----------
 // Works out the refund for a paid order from the stage it had reached, sends it back, and records it.
-async function applyRefund(c, o, stage, userId, reason) {
+async function applyRefund(c, o, stage, userId, reason, forcePercent) {
   const rule = (await c.query('SELECT refund_percent FROM refund_rules WHERE restaurant_id = $1 AND stage = $2', [o.restaurant_id, stage])).rows[0];
-  const percent = rule ? rule.refund_percent : 0;
+  const percent = forcePercent !== undefined ? forcePercent : (rule ? rule.refund_percent : 0);
   const pay = (await c.query("SELECT * FROM payments WHERE order_id = $1 AND status = 'paid' FOR UPDATE", [o.id])).rows[0];
   if (!pay) {
     // Cash order that was never paid: nothing to refund.
@@ -402,14 +412,88 @@ async function advanceStatus(user, orderId, to, note) {
       throw new HttpError(409, `This order is scheduled for ${lusakaParts(o.scheduled_for).date}. You can accept it on that day.`, 'too_early');
     }
 
+    // A delivery is not finished when the rider says so: the customer confirms it. Only the admin can finish it directly.
+    const target = to === 'delivered' && o.order_type === 'delivery' && user.role !== 'admin' ? 'awaiting_confirmation' : to;
+    const claimed = target === 'awaiting_confirmation';
+    const byAdmin = to === 'delivered' && o.order_type === 'delivery' && user.role === 'admin';
     await c.query(
-      'UPDATE orders SET status = $2, rider_id = COALESCE($3, rider_id), updated_at = now() WHERE id = $1',
-      [o.id, to, to === 'out_for_delivery' && user.role === 'rider' ? user.id : null]
+      `UPDATE orders SET status = $2, rider_id = COALESCE($3, rider_id),
+              delivered_claimed_at = CASE WHEN $4::boolean THEN now() ELSE delivered_claimed_at END,
+              delivery_confirmed_by = CASE WHEN $5::boolean THEN 'admin' ELSE delivery_confirmed_by END,
+              updated_at = now() WHERE id = $1`,
+      [o.id, target, to === 'out_for_delivery' && user.role === 'rider' ? user.id : null, claimed, byAdmin]
     );
     if (to === 'collected') {
       await c.query("UPDATE payments SET status = 'paid', paid_at = now() WHERE order_id = $1 AND method = 'cash' AND status = 'pending'", [o.id]);
     }
-    await addHistory(c, o.id, to, user.id, note);
+    await addHistory(c, o.id, target, user.id, note || (claimed ? (user.role === 'rider' ? 'The rider says it was delivered' : 'Marked as delivered, waiting for the customer to confirm') : undefined));
+  });
+  return getOrder(user, orderId);
+}
+
+// ---------- delivery confirmation ----------
+// The rider says "delivered". The customer then confirms it, or reports a problem. If the customer says nothing
+// for CONFIRM_MINUTES, it is confirmed automatically. The admin can settle a problem: mark it delivered, or refund in full.
+const PROBLEMS = { not_received: 'The customer says they did not receive it', wrong_order: 'The customer says it was the wrong order' };
+
+async function autoConfirmDeliveries() {
+  const stale = await query(
+    "SELECT id FROM orders WHERE status = 'awaiting_confirmation' AND delivered_claimed_at < now() - make_interval(mins => $1::int)",
+    [CONFIRM_MINUTES]
+  );
+  for (const { id } of stale.rows) {
+    await tx(async (c) => {
+      const o = (await c.query("SELECT id FROM orders WHERE id = $1 AND status = 'awaiting_confirmation' FOR UPDATE", [id])).rows[0];
+      if (!o) return;
+      await c.query("UPDATE orders SET status = 'delivered', delivery_confirmed_by = 'auto', updated_at = now() WHERE id = $1", [id]);
+      await addHistory(c, id, 'delivered', null, `Confirmed automatically: no answer from the customer within ${CONFIRM_MINUTES} minutes`);
+    });
+  }
+  return stale.rowCount;
+}
+
+async function confirmDelivery(user, orderId) {
+  await autoConfirmDeliveries();
+  await tx(async (c) => {
+    const o = (await c.query('SELECT * FROM orders WHERE id = $1 AND customer_id = $2 FOR UPDATE', [orderId, user.id])).rows[0];
+    if (!o) throw new HttpError(404, 'Order not found.', 'not_found');
+    if (o.status === 'delivered') return; // already confirmed (maybe automatically): nothing more to do
+    if (o.status !== 'awaiting_confirmation') throw new HttpError(409, 'There is nothing to confirm for this order yet.', 'bad_state');
+    await c.query("UPDATE orders SET status = 'delivered', delivery_confirmed_by = 'customer', updated_at = now() WHERE id = $1", [o.id]);
+    await addHistory(c, o.id, 'delivered', user.id, 'The customer confirmed they received it');
+  });
+  return getOrder(user, orderId);
+}
+
+async function reportDeliveryProblem(user, orderId, kind, note) {
+  await autoConfirmDeliveries();
+  await tx(async (c) => {
+    const o = (await c.query('SELECT * FROM orders WHERE id = $1 AND customer_id = $2 FOR UPDATE', [orderId, user.id])).rows[0];
+    if (!o) throw new HttpError(404, 'Order not found.', 'not_found');
+    if (o.status !== 'awaiting_confirmation') {
+      throw new HttpError(409, o.status === 'delivered' ? 'This order was already marked as received.' : 'There is no delivery to report on this order yet.', 'bad_state');
+    }
+    const reason = PROBLEMS[kind] + (note ? ': ' + note : '');
+    await c.query("UPDATE orders SET status = 'disputed', dispute_reason = $2, updated_at = now() WHERE id = $1", [o.id, reason]);
+    await addHistory(c, o.id, 'disputed', user.id, reason);
+  });
+  return getOrder(user, orderId);
+}
+
+async function resolveDelivery(user, orderId, action, note) {
+  await tx(async (c) => {
+    const o = (await c.query('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId])).rows[0];
+    if (!o) throw new HttpError(404, 'Order not found.', 'not_found');
+    if (!['disputed', 'awaiting_confirmation'].includes(o.status)) {
+      throw new HttpError(409, 'Only an order with an open delivery question can be settled here.', 'bad_state');
+    }
+    if (action === 'mark_delivered') {
+      await c.query("UPDATE orders SET status = 'delivered', delivery_confirmed_by = 'admin', updated_at = now() WHERE id = $1", [o.id]);
+      await addHistory(c, o.id, 'delivered', user.id, note || 'The admin marked it as delivered');
+    } else {
+      const outcome = await applyRefund(c, o, 'delivery_dispute', user.id, note || o.dispute_reason || 'Delivery problem', 100);
+      await finishCancel(c, o, user.id, note || 'Refunded in full after a delivery problem', outcome);
+    }
   });
   return getOrder(user, orderId);
 }
@@ -436,4 +520,5 @@ async function expireStalePayments() {
 module.exports = {
   TRANSITIONS, markPlaced, createOrder, payOrder, getOrder, listMine, kitchenList, riderList,
   cancelByCustomer, rejectByRestaurant, advanceStatus, expireStalePayments,
+  confirmDelivery, reportDeliveryProblem, resolveDelivery, autoConfirmDeliveries, CONFIRM_MINUTES,
 };

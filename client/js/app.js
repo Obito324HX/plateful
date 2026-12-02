@@ -619,7 +619,7 @@ async function cardReturnPage(id) {
 
 // ---------------------------------------------------------------- order tracking
 const STEPS = {
-  delivery: [['placed', 'Order received'], ['accepted', 'Accepted'], ['preparing', 'Being cooked'], ['ready', 'Ready'], ['out_for_delivery', 'On the way'], ['delivered', 'Delivered']],
+  delivery: [['placed', 'Order received'], ['accepted', 'Accepted'], ['preparing', 'Being cooked'], ['ready', 'Ready'], ['out_for_delivery', 'On the way'], ['awaiting_confirmation', 'Confirm you got it'], ['delivered', 'Delivered']],
   pickup: [['placed', 'Order received'], ['accepted', 'Accepted'], ['preparing', 'Being cooked'], ['ready', 'Ready to collect'], ['collected', 'Collected']],
 };
 const HEADLINE = {
@@ -627,12 +627,13 @@ const HEADLINE = {
   placed: 'Order received', accepted: 'Accepted', preparing: 'Cooking now', ready: 'Ready',
   out_for_delivery: 'On the way', delivered: 'Delivered', collected: 'Collected',
   cancelled: 'Cancelled', failed_delivery: 'Delivery failed',
+  awaiting_confirmation: 'Did you get your order?', disputed: 'Problem reported',
 };
-const ACTIVE = ['pending_payment', 'placed', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
+const ACTIVE = ['pending_payment', 'placed', 'accepted', 'preparing', 'ready', 'out_for_delivery', 'awaiting_confirmation', 'disputed'];
 const CANCELLABLE = ['pending_payment', 'placed', 'accepted', 'preparing'];
 
 function badgeFor(status) {
-  const cls = status === 'delivered' || status === 'collected' ? 'good' : status === 'cancelled' || status === 'failed_delivery' ? 'bad' : 'live';
+  const cls = status === 'delivered' || status === 'collected' ? 'good' : status === 'cancelled' || status === 'failed_delivery' || status === 'disputed' ? 'bad' : 'live';
   return `<span class="badge ${cls}">${esc(HEADLINE[status] || status)}</span>`;
 }
 
@@ -656,12 +657,15 @@ async function drawOrder(id, first) {
   app.dataset.sig = sig(o);
 
   const steps = STEPS[o.orderType];
-  const idx = steps.findIndex(([k]) => k === o.status);
+  const viewStatus = o.status === 'disputed' ? 'awaiting_confirmation' : o.status;
+  const idx = steps.findIndex(([k]) => k === viewStatus);
   const bad = o.status === 'cancelled' || o.status === 'failed_delivery';
   const eta = o.scheduledFor ? `Scheduled for ${fmtDateTime(o.scheduledFor)}`
     : o.estimatedReadyAt && ['placed', 'accepted', 'preparing'].includes(o.status) ? `Ready around ${fmtTime(o.estimatedReadyAt)}`
     : o.status === 'ready' ? (o.orderType === 'pickup' ? 'Come and collect it' : 'Waiting for a rider')
-    : o.status === 'out_for_delivery' ? 'Your rider is on the way' : '';
+    : o.status === 'out_for_delivery' ? 'Your rider is on the way'
+    : o.status === 'awaiting_confirmation' ? 'The rider says it has been delivered'
+    : o.status === 'disputed' ? 'The restaurant will contact you shortly' : '';
   const bar = bad ? '' : `<div class="bar" aria-hidden="true">${steps.map(([k], i) => `<i class="${i < idx ? 'done' : i === idx ? (idx === steps.length - 1 ? 'done' : 'now') : ''}"></i>`).join('')}</div>`;
 
   const past = new Set(o.history.map((h) => h.status));
@@ -686,6 +690,7 @@ async function drawOrder(id, first) {
         ${bar}
       </div>
       ${refund}
+      ${confirmBox(o)}
       ${timeline ? `<div class="block-box"><h2>Progress</h2>${timeline}</div>` : ''}
       <div class="block-box"><h2>Your food</h2>
         <div class="totals" style="margin-top:8px">
@@ -703,6 +708,53 @@ async function drawOrder(id, first) {
     </div>`;
 }
 const sig = (o) => [o.status, o.estimatedReadyAt, o.history.length, o.refund && o.refund.refundAmount].join('|');
+
+// ---------------------------------------------------------------- confirming a delivery
+function confirmBox(o) {
+  if (o.status === 'awaiting_confirmation') {
+    return `<div class="block-box"><h2>Did you get your order?</h2>
+      <p class="hint" style="margin-top:4px">Your rider says it was delivered. Please tell us.${o.autoConfirmAt ? ` If we hear nothing, we will mark it as received at ${esc(fmtTime(o.autoConfirmAt))}.` : ''}</p>
+      <div style="display:grid;gap:10px;margin-top:14px">
+        <button class="btn block" type="button" data-action="deliv-yes" data-id="${o.id}">Yes, I received it</button>
+        <button class="btn ghost block" type="button" data-action="deliv-problem" data-id="${o.id}" data-kind="not_received">I have not received it</button>
+        <button class="btn ghost block" type="button" data-action="deliv-problem" data-id="${o.id}" data-kind="wrong_order">This is the wrong order</button>
+      </div></div>`;
+  }
+  if (o.status === 'disputed') {
+    return `<div class="alert error" role="status"><b>Problem reported.</b> ${esc(o.disputeReason || '')}<br>The restaurant has been told and will contact you.</div>`;
+  }
+  return '';
+}
+
+async function confirmReceived(btn, id) {
+  busy(btn, true);
+  try {
+    await api.post(`/orders/${id}/confirm-delivery`, {});
+    toast('Thank you. Enjoy your meal!');
+    await drawOrder(Number(id), false);
+  } catch (e) { busy(btn, false); toast(e.message); }
+}
+
+function openProblem(id, kind) {
+  const title = kind === 'wrong_order' ? 'Wrong order' : 'Order not received';
+  openSheet(`
+    <div class="sheet-head"><h2>${title}</h2><button class="x" type="button" data-action="close-sheet" aria-label="Close">×</button></div>
+    <p class="hint" style="margin-top:6px">Tell us what happened. The restaurant will be told straight away.</p>
+    <div class="field"><label for="pb-note">What happened? (optional)</label><input id="pb-note" type="text" maxlength="180"></div>
+    <div id="pb-error"></div>
+    <button class="btn block" style="margin-top:16px" type="button" data-action="deliv-send" data-id="${id}" data-kind="${kind}">Send</button>`);
+}
+
+async function sendProblem(btn, id, kind) {
+  const note = ($('#pb-note').value || '').trim();
+  busy(btn, true);
+  try {
+    await api.post(`/orders/${id}/report-problem`, { problem: kind, note: note || undefined });
+    closeSheet();
+    toast('Reported. The restaurant will contact you.');
+    await drawOrder(Number(id), false);
+  } catch (e) { busy(btn, false); showErr($('#pb-error'), e.message); }
+}
 
 function openCancel(id, pct) {
   openSheet(`
@@ -754,7 +806,7 @@ function openAuth(mode = 'login', then = null) {
     <form id="auth-form" data-then="${then || ''}" data-mode="${mode}" novalidate>
       ${login ? '' : `<div class="field"><label for="fn">Full name</label><input id="fn" name="full_name" type="text" autocomplete="name" required></div>`}
       <div class="field"><label for="em">Email</label><input id="em" name="email" type="email" autocomplete="email" required></div>
-      ${login ? '' : `<div class="field"><label for="ph">Phone</label><input id="ph" name="phone" type="tel" autocomplete="tel" placeholder="0971234567"></div>`}
+      ${login ? '' : `<div class="field"><label for="ph">Phone</label><input id="ph" name="phone" type="tel" autocomplete="tel"></div>`}
       <div class="field"><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="${login ? 'current-password' : 'new-password'}" required>
         ${login ? '' : '<span class="hint">At least 8 characters, with letters and numbers.</span>'}</div>
       <div id="auth-error"></div>
@@ -822,6 +874,9 @@ document.addEventListener('click', async (e) => {
     case 'account': return openAccount();
     case 'close-sheet': e.preventDefault(); return closeSheet();
     case 'go-orders': e.preventDefault(); closeSheet(); location.hash = '#/orders'; return;
+    case 'deliv-yes': return confirmReceived(el, el.dataset.id);
+    case 'deliv-problem': return openProblem(el.dataset.id, el.dataset.kind);
+    case 'deliv-send': return sendProblem(el, el.dataset.id, el.dataset.kind);
     case 'close-sheet-bg': if (e.target === el) closeSheet(); return;
     case 'reload': return route();
     case 'open-item': return openItem(Number(el.dataset.id));

@@ -152,6 +152,7 @@ function actions(o, courier) {
     if (o.status === 'out_for_delivery') {
       return `<div class="t-actions two">${btn('Delivered', 'delivered', id, 'go')}<button class="btn ghost" type="button" data-action="fail-open" data-id="${id}">Could not deliver</button></div>`;
     }
+    if (o.status === 'awaiting_confirmation') return '<div class="t-wait">Waiting for the customer to confirm</div>';
     return '';
   }
   switch (o.status) {
@@ -166,6 +167,7 @@ function actions(o, courier) {
         : '<div class="t-wait">Waiting for a rider</div>';
     case 'out_for_delivery':
       return `<div class="t-actions two">${btn('Delivered', 'delivered', id, 'go')}<button class="btn ghost" type="button" data-action="fail-open" data-id="${id}">Failed</button></div>`;
+    case 'awaiting_confirmation': return '<div class="t-wait">Waiting for the customer to confirm</div>';
     default: return '';
   }
 }
@@ -178,13 +180,13 @@ function draw() {
   const by = (s) => S.orders.filter((o) => o.status === s);
   let body;
   if (SCREEN === 'rider') {
-    const mine = by('out_for_delivery'), ready = by('ready');
-    body = lane('On your bike', mine) + lane('Ready to collect', ready);
+    const mine = by('out_for_delivery'), ready = by('ready'), waiting = by('awaiting_confirmation');
+    body = lane('On your bike', mine) + (waiting.length ? lane('Waiting for the customer', waiting) : '') + lane('Ready to collect', ready);
     document.title = `(${ready.length}) E-Foods Rider`;
   } else if (S.view === 'scheduled') {
     body = S.orders.length ? lane('Booked for later days', S.orders) : '<div class="empty-lane" style="padding:50px 0">No orders booked for later days.</div>';
   } else {
-    body = lane('New', by('placed')) + lane('Accepted', by('accepted')) + lane('Cooking', by('preparing')) + lane('Ready', by('ready')) + (by('out_for_delivery').length ? lane('Out with courier', by('out_for_delivery')) : '');
+    body = lane('New', by('placed')) + lane('Accepted', by('accepted')) + lane('Cooking', by('preparing')) + lane('Ready', by('ready')) + ((by('out_for_delivery').length + by('awaiting_confirmation').length) ? lane('Out with courier', by('out_for_delivery').concat(by('awaiting_confirmation'))) : '');
     document.title = `(${by('placed').length}) E-Foods`;
   }
   const tabs = SCREEN === 'kitchen' ? `

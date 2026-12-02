@@ -129,7 +129,7 @@ function stockTable(rows) {
 
 // ---------------------------------------------------------------- orders and payments
 const PAY_NAME = { mtn: 'MTN MoMo', airtel: 'Airtel Money', zamtel: 'Zamtel Kwacha', card: 'Card', cash: 'Cash' };
-const ORDER_NAME = { placed: 'Waiting for the kitchen', accepted: 'Accepted', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', collected: 'Collected', cancelled: 'Cancelled', failed_delivery: 'Delivery failed' };
+const ORDER_NAME = { placed: 'Waiting for the kitchen', accepted: 'Accepted', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for delivery', delivered: 'Delivered', collected: 'Collected', cancelled: 'Cancelled', failed_delivery: 'Delivery failed', awaiting_confirmation: 'Delivered (rider says)', disputed: 'Problem reported' };
 const PAY_STYLE = { waiting: ['#fff3cd', '#7a5b00'], paid: ['#e3f6e8', '#14663a'], refunded: ['#e8eefc', '#274690'], refund_due: ['#fde4e1', '#9b1c10'], cash: ['#eeeeee', '#333333'], unpaid: ['#eeeeee', '#555555'] };
 const whenLusaka = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Africa/Lusaka', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 function payChip(o) {
@@ -144,18 +144,32 @@ function payChip(o) {
   const [bg, fg] = PAY_STYLE[o.paymentState] || PAY_STYLE.unpaid;
   return `<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:${bg};color:${fg}">${esc(text)}</span>`;
 }
+function statusCell(o) {
+  let s = esc(ORDER_NAME[o.status] || o.status);
+  if (o.status === 'cancelled' && o.cancelReason) s += `<div class="hint">${esc(o.cancelReason)}</div>`;
+  if (o.status === 'awaiting_confirmation') s += `<div class="hint">Customer has not confirmed yet · since ${esc(whenLusaka(o.deliveredClaimedAt))}</div>`;
+  if (o.status === 'delivered' && o.orderType === 'delivery' && o.deliveryConfirmedBy) {
+    s += `<div class="hint">${esc({ customer: 'Confirmed by the customer', auto: 'Confirmed automatically (no answer)', admin: 'Marked by the admin' }[o.deliveryConfirmedBy] || '')}</div>`;
+  }
+  if (o.status === 'disputed') s += `<div class="hint">${esc(o.disputeReason || '')}</div>`;
+  if (o.status === 'disputed' || o.status === 'awaiting_confirmation') {
+    s += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="chip" type="button" data-action="resolve" data-id="${o.id}" data-do="mark_delivered">Mark delivered</button><button class="chip" type="button" data-action="resolve" data-id="${o.id}" data-do="refund">Refund in full</button></div>`;
+  }
+  return s;
+}
 async function ordersTab(page) {
   const f = A.ofilter || 'all';
   const d = await api.get('/admin/orders?filter=' + encodeURIComponent(f));
   const opt = (v, label) => `<option value="${v}" ${f === v ? 'selected' : ''}>${label}</option>`;
   page.innerHTML = `
     <div class="pagehead"><h1>Orders and payments</h1>
-      <div class="row-end"><label for="of" class="sr">Show</label><select id="of" class="small" data-change="ofilter">${opt('all', 'All paid orders')}${opt('waiting', 'Waiting for the kitchen (' + d.waiting + ')')}${opt('refunds', 'Cancelled and refunds')}</select></div></div>
+      <div class="row-end"><label for="of" class="sr">Show</label><select id="of" class="small" data-change="ofilter">${opt('all', 'All paid orders')}${opt('waiting', 'Waiting for the kitchen (' + d.waiting + ')')}${opt('attention', 'Delivery needs attention (' + d.attention + ')')}${opt('refunds', 'Cancelled and refunds')}</select></div></div>
     <p class="hint">An order appears here as soon as it is paid, before the kitchen accepts it. If the kitchen rejects or cancels it, the refund shows next to it.</p>
     ${d.waiting ? `<p class="note-line"><b>${d.waiting}</b> paid order${d.waiting === 1 ? ' is' : 's are'} waiting for the kitchen to accept.</p>` : ''}
+    ${d.attention ? `<p class="note-line"><b>${d.attention}</b> deliver${d.attention === 1 ? 'y has' : 'ies have'} not been confirmed by the customer yet, or ${d.attention === 1 ? 'was' : 'were'} reported as a problem.</p>` : ''}
     <div class="block-box" style="overflow-x:auto">
       ${d.orders.length ? `<table class="t"><thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th class="num">Total</th><th>Order status</th><th>Payment</th></tr></thead><tbody>
-        ${d.orders.map((o) => `<tr><td><b>${esc(o.orderNo)}</b><div class="hint">${esc(o.orderType)}</div></td><td>${esc(o.customer)}</td><td>${esc(whenLusaka(o.placedAt))}</td><td class="num">${money(o.total)}</td><td>${esc(ORDER_NAME[o.status] || o.status)}${o.status === 'cancelled' && o.cancelReason ? `<div class="hint">${esc(o.cancelReason)}</div>` : ''}</td><td>${payChip(o)}<div class="hint">${esc(PAY_NAME[o.method] || '')}</div></td></tr>`).join('')}
+        ${d.orders.map((o) => `<tr><td><b>${esc(o.orderNo)}</b><div class="hint">${esc(o.orderType)}</div></td><td>${esc(o.customer)}</td><td>${esc(whenLusaka(o.placedAt))}</td><td class="num">${money(o.total)}</td><td>${statusCell(o)}</td><td>${payChip(o)}<div class="hint">${esc(PAY_NAME[o.method] || '')}</div></td></tr>`).join('')}
       </tbody></table>` : '<p class="note-line">Nothing to show here yet.</p>'}
     </div>`;
 }
@@ -322,6 +336,14 @@ document.addEventListener('click', async (e) => {
     case 'zone-new': return zoneSheet(null);
     case 'zone-edit': return zoneSheet(A.zones.find((z) => z.id === Number(id)));
     case 'staff-new': return staffSheet();
+    case 'resolve': {
+      const refund = el.dataset.do === 'refund';
+      if (!window.confirm(refund ? 'Refund this customer in full? This cannot be undone.' : 'Mark this order as delivered?')) return;
+      busy(el, true);
+      try { await api.post(`/orders/${id}/resolve`, { action: el.dataset.do }); toast(refund ? 'Refunded in full' : 'Marked as delivered'); return show(); }
+      catch (err) { busy(el, false); toast(err.message); }
+      return;
+    }
     case 'apply-tip': {
       busy(el, true);
       try { await put(`/admin/items/${id}/stock`, { date: addDays(todayLusaka(), 1), portions: Number(el.dataset.n) }); toast('Set for tomorrow'); el.textContent = 'Done'; el.disabled = true; }

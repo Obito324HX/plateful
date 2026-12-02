@@ -342,7 +342,10 @@ test('delivery: the rider collects it, only that rider can finish it', async () 
 
   const done = await step(fx.rider, o.id, 'delivered');
   assert.equal(done.status, 200);
-  assert.equal(done.body.order.status, 'delivered');
+  assert.equal(done.body.order.status, 'awaiting_confirmation');   // the customer confirms it, not the rider
+  const confirmed = await c.post(`/api/orders/${o.id}/confirm-delivery`).send({});
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.order.status, 'delivered');
 });
 
 test('a failed delivery is recorded and not refunded', async () => {
@@ -496,4 +499,73 @@ test('customers only see their own orders; staff can see any', async () => {
   assert.equal((await b.get('/api/orders')).body.orders.some((x) => x.id === o.id), false);
   assert.equal((await request(app).get(`/api/orders/${o.id}`)).status, 401);
   assert.equal((await a.get('/api/orders/abc')).status, 400);
+});
+
+// AUTO-DELIVERY-CONFIRM-TESTS
+// ---------- the customer confirms a delivery ----------
+async function claimedDelivery() {
+  const c = await customer();
+  const o = (await place(c, { order_type: 'delivery', zone_id: fx.ownZone.id, delivery_address: '1 Confirm Close, Kabulonga' })).body.order;
+  await payMtn(c, o.id);
+  for (const s of ['accepted', 'preparing', 'ready']) await step(fx.kitchen, o.id, s);
+  await step(fx.rider, o.id, 'out_for_delivery');
+  const r = await step(fx.rider, o.id, 'delivered');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.order.status, 'awaiting_confirmation');
+  return { c, o };
+}
+
+test('the rider only claims a delivery; the customer confirms it, and nobody else can', async () => {
+  const { c, o } = await claimedDelivery();
+  const stranger = await customer();
+  assert.equal((await stranger.post(`/api/orders/${o.id}/confirm-delivery`).send({})).status, 404);
+  assert.equal((await fx.kitchen.post(`/api/orders/${o.id}/confirm-delivery`).send({})).status, 403);
+  const ok = await c.post(`/api/orders/${o.id}/confirm-delivery`).send({});
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.order.status, 'delivered');
+  assert.equal(ok.body.order.deliveryConfirmedBy, 'customer');
+  assert.equal((await c.post(`/api/orders/${o.id}/confirm-delivery`).send({})).status, 200);   // pressing twice is harmless
+});
+
+test('a customer can report "not received", and the admin can refund in full', async () => {
+  const { c, o } = await claimedDelivery();
+  const rep = await c.post(`/api/orders/${o.id}/report-problem`).send({ problem: 'not_received', note: 'Nobody came' });
+  assert.equal(rep.status, 200);
+  assert.equal(rep.body.order.status, 'disputed');
+  assert.match(rep.body.order.disputeReason, /did not receive/);
+  assert.equal((await c.post(`/api/orders/${o.id}/resolve`).send({ action: 'refund' })).status, 403);   // customers cannot settle it
+  const list = await fx.admin.get('/api/admin/orders?filter=attention');
+  assert.ok(list.body.orders.some((x) => x.id === o.id));
+  const done = await fx.admin.post(`/api/orders/${o.id}/resolve`).send({ action: 'refund' });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.order.status, 'cancelled');
+  assert.equal(Number(done.body.order.refund.refundAmount), Number(o.total));
+  assert.equal(done.body.order.payment.status, 'refunded');
+});
+
+test('the admin can mark a reported delivery as delivered', async () => {
+  const { c, o } = await claimedDelivery();
+  await c.post(`/api/orders/${o.id}/report-problem`).send({ problem: 'wrong_order' });
+  const done = await fx.admin.post(`/api/orders/${o.id}/resolve`).send({ action: 'mark_delivered' });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.order.status, 'delivered');
+  assert.equal(done.body.order.deliveryConfirmedBy, 'admin');
+});
+
+test('a delivery nobody answers is confirmed automatically', async () => {
+  const { c, o } = await claimedDelivery();
+  await db.query("UPDATE orders SET delivered_claimed_at = now() - interval '20 minutes' WHERE id = $1", [o.id]);
+  const seen = await c.get(`/api/orders/${o.id}`);
+  assert.equal(seen.body.order.status, 'delivered');
+  assert.equal(seen.body.order.deliveryConfirmedBy, 'auto');
+});
+
+test('a problem cannot be reported before the rider says it was delivered', async () => {
+  const c = await customer();
+  const o = (await place(c, { order_type: 'delivery', zone_id: fx.ownZone.id, delivery_address: '2 Early Street, Rhodes Park' })).body.order;
+  await payMtn(c, o.id);
+  for (const s of ['accepted', 'preparing', 'ready']) await step(fx.kitchen, o.id, s);
+  await step(fx.rider, o.id, 'out_for_delivery');
+  assert.equal((await c.post(`/api/orders/${o.id}/report-problem`).send({ problem: 'not_received' })).status, 409);
+  assert.equal((await c.post(`/api/orders/${o.id}/confirm-delivery`).send({})).status, 409);
 });
