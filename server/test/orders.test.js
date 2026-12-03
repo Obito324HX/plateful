@@ -569,3 +569,64 @@ test('a problem cannot be reported before the rider says it was delivered', asyn
   assert.equal((await c.post(`/api/orders/${o.id}/report-problem`).send({ problem: 'not_received' })).status, 409);
   assert.equal((await c.post(`/api/orders/${o.id}/confirm-delivery`).send({})).status, 409);
 });
+
+// AUTO-TRACKING-TESTS
+// ---------- following a delivery ----------
+async function onTheWay() {
+  const c = await customer();
+  const o = (await place(c, { order_type: 'delivery', zone_id: fx.ownZone.id, delivery_address: '3 Map Lane, Roma' })).body.order;
+  await payMtn(c, o.id);
+  for (const s of ['accepted', 'preparing', 'ready']) await step(fx.kitchen, o.id, s);
+  await step(fx.rider, o.id, 'out_for_delivery');
+  return { c, o };
+}
+const sendLoc = (who, id, body) => who.post(`/api/orders/${id}/location`).send(body);
+
+test('the rider shares a position while on the way, and the customer can follow it', async () => {
+  const { c, o } = await onTheWay();
+  const empty = await c.get(`/api/orders/${o.id}/tracking`);
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.live, true);
+  assert.equal(empty.body.location, null);                 // nothing shared yet
+  assert.ok(empty.body.rider.name);
+  assert.equal((await sendLoc(fx.rider, o.id, { lat: -15.4, lng: 28.3, accuracy: 12 })).status, 200);
+  assert.equal((await sendLoc(fx.rider, o.id, { lat: -15.41, lng: 28.31, accuracy: 9 })).status, 200);   // the newest position replaces the old one
+  const t = await c.get(`/api/orders/${o.id}/tracking`);
+  assert.equal(t.body.location.lat, -15.41);
+  assert.equal(t.body.location.lng, 28.31);
+  assert.ok(t.body.location.ageSeconds >= 0);
+  const asAdmin = await fx.admin.get(`/api/orders/${o.id}/tracking`);
+  assert.equal(asAdmin.status, 200);
+});
+
+test('only the assigned rider can send a position, only while on the way, and only real coordinates', async () => {
+  const { c, o } = await onTheWay();
+  const email = uniqueEmail();
+  await db.query("INSERT INTO users (restaurant_id, full_name, email, password_hash, role) VALUES ($1,'Other Rider',$2,$3,'rider')", [fx.rid, email, bcrypt.hashSync(PW, 4)]);
+  const other = request.agent(app);
+  await other.post('/api/auth/login').send({ email, password: PW });
+  assert.equal((await sendLoc(other, o.id, { lat: -15.4, lng: 28.3 })).status, 409);       // not their delivery
+  assert.equal((await sendLoc(c, o.id, { lat: -15.4, lng: 28.3 })).status, 403);           // customers cannot send positions
+  assert.equal((await sendLoc(fx.rider, o.id, { lat: 123, lng: 28.3 })).status, 400);      // not a real latitude
+  assert.equal((await sendLoc(fx.rider, o.id, { lat: 'north', lng: 28.3 })).status, 400);
+  // an order that is only ready (not out yet) has nothing to follow
+  const c2 = await customer();
+  const o2 = (await place(c2, { order_type: 'delivery', zone_id: fx.ownZone.id, delivery_address: '4 Early Lane, Roma' })).body.order;
+  await payMtn(c2, o2.id);
+  for (const s of ['accepted', 'preparing', 'ready']) await step(fx.kitchen, o2.id, s);
+  assert.equal((await sendLoc(fx.rider, o2.id, { lat: -15.4, lng: 28.3 })).status, 409);
+});
+
+test('the position is deleted when the rider says delivered, and strangers cannot follow a delivery', async () => {
+  const { c, o } = await onTheWay();
+  await sendLoc(fx.rider, o.id, { lat: -15.4, lng: 28.3 });
+  const stranger = await customer();
+  assert.equal((await stranger.get(`/api/orders/${o.id}/tracking`)).status, 404);
+  await step(fx.rider, o.id, 'delivered');
+  const t = await c.get(`/api/orders/${o.id}/tracking`);
+  assert.equal(t.body.live, false);
+  assert.equal(t.body.location, null);
+  assert.equal(t.body.rider, null);
+  const left = await db.query('SELECT 1 FROM rider_locations WHERE order_id = $1', [o.id]);
+  assert.equal(left.rowCount, 0);
+});

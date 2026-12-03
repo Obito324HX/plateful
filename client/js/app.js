@@ -691,6 +691,7 @@ async function drawOrder(id, first) {
       </div>
       ${refund}
       ${confirmBox(o)}
+      ${o.status === 'out_for_delivery' && o.orderType === 'delivery' && !(o.zone && o.zone.type === 'courier') ? '<div class="block-box"><h2>Follow your rider</h2><div id="trackmap" style="margin-top:10px"></div></div>' : ''}
       ${timeline ? `<div class="block-box"><h2>Progress</h2>${timeline}</div>` : ''}
       <div class="block-box"><h2>Your food</h2>
         <div class="totals" style="margin-top:8px">
@@ -706,8 +707,20 @@ async function drawOrder(id, first) {
         <button class="btn ghost block" style="margin-top:12px" type="button" data-action="cancel-open" data-id="${o.id}" data-pct="${rule ? rule.refundPercent : ''}">Cancel order</button></div>` : ''}
       ${!ACTIVE.includes(o.status) ? `<div style="margin-top:18px"><a class="btn block" href="#/">Order again</a></div>` : ''}
     </div>`;
+  trackIfOnTheWay(o);
 }
 const sig = (o) => [o.status, o.estimatedReadyAt, o.history.length, o.refund && o.refund.refundAmount].join('|');
+
+// ---------------------------------------------------------------- following the rider
+async function trackIfOnTheWay(o) {
+  if (o.status !== 'out_for_delivery' || o.orderType !== 'delivery' || (o.zone && o.zone.type === 'courier')) return;
+  const box = document.getElementById('trackmap');
+  if (!box) return;
+  try {
+    const { startTracking } = await import('./trackmap.js');
+    startTracking(box, o.id);
+  } catch (e) { box.textContent = 'The map could not load.'; }
+}
 
 // ---------------------------------------------------------------- confirming a delivery
 function confirmBox(o) {

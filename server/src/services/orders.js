@@ -426,6 +426,7 @@ async function advanceStatus(user, orderId, to, note) {
     if (to === 'collected') {
       await c.query("UPDATE payments SET status = 'paid', paid_at = now() WHERE order_id = $1 AND method = 'cash' AND status = 'pending'", [o.id]);
     }
+    if (o.status === 'out_for_delivery' && to !== 'out_for_delivery') await c.query('DELETE FROM rider_locations WHERE order_id = $1', [o.id]);
     await addHistory(c, o.id, target, user.id, note || (claimed ? (user.role === 'rider' ? 'The rider says it was delivered' : 'Marked as delivered, waiting for the customer to confirm') : undefined));
   });
   return getOrder(user, orderId);
@@ -498,6 +499,42 @@ async function resolveDelivery(user, orderId, action, note) {
   return getOrder(user, orderId);
 }
 
+// ---------- following a delivery ----------
+// The rider's phone sends its position while a delivery is on the way. Customers and staff read it back.
+// The position is deleted as soon as the delivery is no longer on the way.
+async function saveRiderLocation(user, orderId, loc) {
+  const o = (await query('SELECT id, status, rider_id FROM orders WHERE id = $1', [orderId])).rows[0];
+  if (!o) throw new HttpError(404, 'Order not found.', 'not_found');
+  if (o.status !== 'out_for_delivery' || o.rider_id !== user.id) {
+    throw new HttpError(409, 'You are not out on a delivery for this order.', 'bad_state');
+  }
+  await query(
+    `INSERT INTO rider_locations (order_id, rider_id, lat, lng, accuracy, updated_at) VALUES ($1,$2,$3,$4,$5, now())
+     ON CONFLICT (order_id) DO UPDATE SET rider_id = EXCLUDED.rider_id, lat = EXCLUDED.lat, lng = EXCLUDED.lng,
+                                          accuracy = EXCLUDED.accuracy, updated_at = now()`,
+    [o.id, user.id, loc.lat, loc.lng, loc.accuracy === undefined ? null : loc.accuracy]
+  );
+}
+
+async function getTracking(user, orderId) {
+  const o = await getOrder(user, orderId);   // also checks that this person may see the order
+  const r = (await query(
+    `SELECT l.lat, l.lng, l.accuracy, extract(epoch FROM now() - l.updated_at)::int AS age, u.full_name, u.phone
+       FROM orders x
+       LEFT JOIN rider_locations l ON l.order_id = x.id
+       LEFT JOIN users u ON u.id = x.rider_id
+      WHERE x.id = $1`, [o.id]
+  )).rows[0];
+  const live = o.status === 'out_for_delivery';
+  return {
+    status: o.status,
+    live,
+    courier: !!(o.zone && o.zone.type === 'courier'),
+    rider: live && r.full_name ? { name: r.full_name.split(' ')[0], phone: r.phone || null } : null,
+    location: live && r.lat !== null ? { lat: r.lat, lng: r.lng, accuracy: r.accuracy, ageSeconds: r.age } : null,
+  };
+}
+
 // ---------- payment time limit ----------
 // Orders not paid within the time limit are cancelled and their portions go back on the menu.
 async function expireStalePayments() {
@@ -521,4 +558,5 @@ module.exports = {
   TRANSITIONS, markPlaced, createOrder, payOrder, getOrder, listMine, kitchenList, riderList,
   cancelByCustomer, rejectByRestaurant, advanceStatus, expireStalePayments,
   confirmDelivery, reportDeliveryProblem, resolveDelivery, autoConfirmDeliveries, CONFIRM_MINUTES,
+  saveRiderLocation, getTracking,
 };

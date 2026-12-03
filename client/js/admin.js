@@ -152,6 +152,7 @@ function statusCell(o) {
     s += `<div class="hint">${esc({ customer: 'Confirmed by the customer', auto: 'Confirmed automatically (no answer)', admin: 'Marked by the admin' }[o.deliveryConfirmedBy] || '')}</div>`;
   }
   if (o.status === 'disputed') s += `<div class="hint">${esc(o.disputeReason || '')}</div>`;
+  if (o.status === 'out_for_delivery' && o.orderType === 'delivery') s += `<div style="margin-top:6px"><button class="chip" type="button" data-action="track" data-id="${o.id}">Track on map</button></div>`;
   if (o.status === 'disputed' || o.status === 'awaiting_confirmation') {
     s += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="chip" type="button" data-action="resolve" data-id="${o.id}" data-do="mark_delivered">Mark delivered</button><button class="chip" type="button" data-action="resolve" data-id="${o.id}" data-do="refund">Refund in full</button></div>`;
   }
@@ -336,6 +337,12 @@ document.addEventListener('click', async (e) => {
     case 'zone-new': return zoneSheet(null);
     case 'zone-edit': return zoneSheet(A.zones.find((z) => z.id === Number(id)));
     case 'staff-new': return staffSheet();
+    case 'track': {
+      openSheet(`${head('Live delivery')}<div id="trackmap"></div>`, true);
+      try { const { startTracking } = await import('./trackmap.js'); startTracking($('#trackmap'), id); }
+      catch (err) { const b = $('#trackmap'); if (b) b.textContent = 'The map could not load.'; }
+      return;
+    }
     case 'resolve': {
       const refund = el.dataset.do === 'refund';
       if (!window.confirm(refund ? 'Refund this customer in full? This cannot be undone.' : 'Mark this order as delivered?')) return;

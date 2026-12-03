@@ -196,7 +196,8 @@ function draw() {
       <span class="spacer"></span>
       <button class="sound" type="button" data-action="sound">${S.sound ? '🔔 Sound on' : '🔕 Sound off'}</button>
     </div>` : `<div class="bar-tabs"><span class="spacer"></span><button class="sound" type="button" data-action="sound">${S.sound ? '🔔 Sound on' : '🔕 Sound off'}</button></div>`;
-  app.innerHTML = `<div class="wrap wide">${tabs}${body}</div>`;
+  app.innerHTML = `<div class="wrap wide">${tabs}${SCREEN === 'rider' ? '<div id="geo-bar" class="hint" style="margin:6px 0"></div>' : ''}${body}</div>`;
+  if (SCREEN === 'rider') syncSharing();
 }
 
 function drawAges() {
@@ -204,6 +205,60 @@ function drawAges() {
     if (el.dataset.sched === '1') return;
     el.textContent = minutesAgo(el.dataset.since) + ' min ago';
   });
+}
+
+// ---------------------------------------------------------------- sharing the rider's location
+// While a delivery is on the way, this phone sends its position every few seconds so the customer can follow on a map.
+const GEO = { watch: null, last: 0, state: 'off' };
+const onTheWay = () => S.orders.filter((o) => o.status === 'out_for_delivery');
+
+function paintGeo() {
+  const el = $('#geo-bar');
+  if (!el) return;
+  if (!onTheWay().length) { el.innerHTML = ''; return; }
+  const msg = {
+    on: '📍 Sharing your location with the customer.',
+    asking: '📍 Allow location when your phone asks, so the customer can follow you.',
+    denied: '📍 Location is blocked. Turn it on in your browser settings, then tap Try again.',
+    unsupported: '📍 This phone cannot share its location.',
+    off: '📍 Location sharing is off.',
+  }[GEO.state] || '';
+  el.innerHTML = esc(msg) + (GEO.state === 'denied' || GEO.state === 'off' ? ' <button class="chip" type="button" data-action="geo-start">Try again</button>' : '');
+}
+
+function stopSharing() {
+  if (GEO.watch !== null && navigator.geolocation) navigator.geolocation.clearWatch(GEO.watch);
+  GEO.watch = null; GEO.state = 'off';
+}
+
+function startSharing() {
+  if (!navigator.geolocation) { GEO.state = 'unsupported'; return paintGeo(); }
+  if (GEO.watch !== null) navigator.geolocation.clearWatch(GEO.watch);
+  GEO.state = 'asking';
+  GEO.watch = navigator.geolocation.watchPosition(onPosition, (err) => {
+    GEO.state = err.code === 1 ? 'denied' : 'asking';
+    if (err.code === 1) { navigator.geolocation.clearWatch(GEO.watch); GEO.watch = null; }
+    paintGeo();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  paintGeo();
+}
+
+async function onPosition(p) {
+  GEO.state = 'on';
+  paintGeo();
+  const now = Date.now();
+  if (now - GEO.last < 8000) return;
+  GEO.last = now;
+  const { latitude: lat, longitude: lng, accuracy } = p.coords;
+  for (const o of onTheWay()) {
+    try { await api.post(`/orders/${o.id}/location`, { lat, lng, accuracy: Math.round(accuracy) }); } catch (e) { /* the next position will try again */ }
+  }
+}
+
+function syncSharing() {
+  if (!onTheWay().length) { if (GEO.watch !== null) stopSharing(); return paintGeo(); }
+  if (GEO.watch === null && GEO.state !== 'denied' && GEO.state !== 'unsupported') startSharing();
+  paintGeo();
 }
 
 // ---------------------------------------------------------------- actions
@@ -243,6 +298,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'close') return closeSheet();
   if (a === 'fill') { $('#em').value = el.dataset.email; $('#pw').focus(); return; }
   if (a === 'retry') return refresh(true);
+  if (a === 'geo-start') return startSharing();
   if (a === 'who') {
     if (!S.user) return;
     return openSheet(`<div class="sheet-head"><h2>${esc(S.user.fullName)}</h2><button class="x" type="button" data-action="close" aria-label="Close">×</button></div>
@@ -250,7 +306,7 @@ document.addEventListener('click', async (e) => {
   }
   if (a === 'logout') {
     try { await api.post('/auth/logout'); } catch (err) { /* ignore */ }
-    clearInterval(S.poll); S.user = null; S.seen = null; closeSheet(); paintWho(); return loginScreen();
+    stopSharing(); clearInterval(S.poll); S.user = null; S.seen = null; closeSheet(); paintWho(); return loginScreen();
   }
   if (a === 'view') { S.view = el.dataset.view; S.seen = S.view === 'active' ? null : S.seen; return refresh(true); }
   if (a === 'sound') { S.sound = !S.sound; store.set('pf.sound', S.sound); if (S.sound) beep(); return draw(); }

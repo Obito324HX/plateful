@@ -125,6 +125,24 @@ router.post('/orders/:id/resolve', requireRole('admin'), async (req, res) => {
   res.json({ order: await svc.resolveDelivery(req.user, idOf(req), d.action, d.note) });
 });
 
+const locationSchema = z.object({
+  lat: z.number({ message: 'Latitude must be a number' }).min(-90).max(90),
+  lng: z.number({ message: 'Longitude must be a number' }).min(-180).max(180),
+  accuracy: z.number().min(0).max(100000).optional(),
+});
+
+// ----- following a delivery -----
+router.post('/orders/:id/location', requireRole('rider'), async (req, res) => {
+  const d = parse(locationSchema, req.body, res);
+  if (!d) return;
+  await svc.saveRiderLocation(req.user, idOf(req), d);
+  res.json({ ok: true });
+});
+
+router.get('/orders/:id/tracking', requireRole('customer', 'kitchen', 'rider', 'admin'), async (req, res) => {
+  res.json(await svc.getTracking(req.user, idOf(req)));
+});
+
 router.get('/kitchen/orders', requireRole('kitchen', 'admin'), async (req, res) => {
   const view = req.query.view === 'scheduled' ? 'scheduled' : 'active';
   res.json({ view, orders: await svc.kitchenList(view) });
